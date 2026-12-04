@@ -1,3 +1,6 @@
+import { SchemaView } from "./schema.mjs";
+import { demoReading, OperationView, readingAt } from "./operation.mjs";
+
 const GROUPS = [
   ["Provoz kotle", [
     ["burner", "Hořák", "bool"], ["modulation", "Modulace hořáku", "%"],
@@ -21,7 +24,6 @@ const GROUPS = [
 const TITLE = "EMS‑ESP Přehled kotle";
 const NUMBER = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 2 });
 const DECIMAL = /^[+-]?\d+(?:\.\d+)?$/;
-const HISTORY_HOURS = 24;
 const NOT_AVAILABLE = new Set(["unknown", "unavailable", ""]);
 
 function isAvailable(state) {
@@ -82,21 +84,37 @@ const TEMPLATE = `
     .history-line { margin:8px 0; }
     canvas { display:block; width:100%; height:auto; margin:8px 0; }
     canvas[hidden], button[hidden] { display:none; }
+    [hidden] { display:none !important; }
+    nav { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:16px; }
+    nav button[aria-pressed=true] { border-color:var(--primary-color,#136c72); color:var(--primary-color,#136c72); font-weight:650; }
+    input, select { font:inherit; border:1px solid var(--divider-color,#d6dde0); border-radius:6px;
+      background:var(--card-background-color,#fff); color:inherit; padding:4px 6px; }
   </style>
   <main>
     <header>
       <div><h1>${TITLE}</h1><p id="subtitle"></p></div>
       <button id="menu" class="control" type="button" aria-label="Otevřít nabídku Home Assistantu" hidden>Nabídka</button>
     </header>
+    <nav aria-label="Pohledy kotle">
+      <button class="control" data-view="readings" aria-pressed="true" type="button">Přehled</button>
+      <button class="control" data-view="schema" aria-pressed="false" type="button">Schéma</button>
+      <button class="control" data-view="operation" aria-pressed="false" type="button">Provoz a údržba</button>
+    </nav>
     <div class="status">
       <p id="status" role="status">Načítám entity kotle…</p>
       <button id="refresh" class="control" type="button">Načíst entity</button>
     </div>
-    <div class="groups"></div>
+    <div class="groups" id="view-readings"></div>
+    <div id="view-schema" hidden></div>
+    <div id="view-operation" hidden></div>
     <dialog aria-labelledby="history-title">
       <header><h2 id="history-title"></h2><form method="dialog"><button class="control">Zavřít</button></form></header>
       <p class="history-line" id="history-summary" role="status"></p>
+      <label id="history-range-label">Rozsah <select id="history-range">
+        <option value="6">6 hodin</option><option value="24" selected>24 hodin</option><option value="72">3 dny</option>
+      </select></label>
       <canvas width="920" height="300" aria-label="Graf hodnot za posledních 24 hodin" role="img" hidden></canvas>
+      <p id="history-point"></p>
       <button class="control" id="entity-details" type="button">Otevřít detail entity</button>
     </dialog>
   </main>
@@ -110,10 +128,45 @@ class EmsEspBoilerPanel extends HTMLElement {
     this._rows = new Map();
     this._historyRequest = 0;
     this._request = 0;
+    this._layoutRequest = 0;
+    this._revision = 0;
+    this._view = "readings";
+    this._demo = "";
+    this._layoutDirty = false;
     this._model = "Plynový kotel";
     this._renderGroups();
+    this._diagram = new SchemaView(this._get("#view-schema"), {
+      canEdit: () => this._canEdit(),
+      state: (binding) => this._reading(binding),
+      describe: (reading) => this._describe(reading),
+      bindings: () => [...GROUPS.flatMap(([, fields]) => fields.map(([field, label]) => [field, label])),
+        ...Object.entries(this._hass?.states || {}).slice(0, 1500).map(([id, state]) =>
+          [id, state.attributes?.friendly_name || id])],
+      onOpen: (binding, label) => this._openHistory(binding, label, this._kind(binding)),
+      onChange: () => this._layoutChanged(),
+      onSave: () => this._saveLayout(),
+    });
+    this._operation = new OperationView({
+      host: this._get("#view-operation"),
+      hass: () => this._hass,
+      read: (binding) => this._reading(binding),
+      entityId: (binding) => this._entityId(binding),
+      layout: () => this._diagram.layout,
+      change: (apply) => this._diagram.change(apply),
+      save: () => this._saveLayout(),
+      canEdit: () => this._canEdit(),
+      setTime: () => this._updateReadings(),
+      demo: (mode) => this._setDemo(mode),
+    });
+    for (const button of this.shadowRoot.querySelectorAll("nav button")) {
+      button.addEventListener("click", () => this._showView(button.dataset.view));
+    }
 
     this._get("#refresh").addEventListener("click", () => this._scan());
+    this._get("#history-range").addEventListener("change", (event) => {
+      if (this._historyField) this._openHistory(...this._historyField, Number(event.target.value));
+    });
+    this._get("canvas").addEventListener("pointermove", (event) => this._inspectHistory(event));
     this._get("#menu").addEventListener("click", () => {
       this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }));
     });
@@ -131,12 +184,20 @@ class EmsEspBoilerPanel extends HTMLElement {
 
   connectedCallback() {
     this._get("#subtitle").textContent = this._modelOverride || this._model;
-    if (this._hass) this._scan();
+    if (this._hass) {
+      this._scan();
+      this._loadLayout();
+    }
+    if (this._demo) this._setDemo(this._demo);
   }
 
   disconnectedCallback() {
     this._request++;
     this._historyRequest++;
+    this._layoutRequest++;
+    this._operation.stop();
+    if (this._demoTimer) window.clearInterval(this._demoTimer);
+    this._demoTimer = null;
   }
 
   set hass(hass) {
@@ -144,6 +205,7 @@ class EmsEspBoilerPanel extends HTMLElement {
     this._hass = hass;
     if (this.isConnected && hass && (!previousConnection || previousConnection !== hass.connection)) {
       this._scan();
+      this._loadLayout();
       return;
     }
     this._updateReadings();
@@ -151,6 +213,114 @@ class EmsEspBoilerPanel extends HTMLElement {
 
   set narrow(isNarrow) {
     this._get("#menu").hidden = !isNarrow;
+  }
+
+  _canEdit() {
+    return this._hass?.user?.is_admin === true && !this._card;
+  }
+
+  _showView(view) {
+    const target = this._get("#view-" + view);
+    if (!target) return;
+    this._view = view;
+    for (const button of this.shadowRoot.querySelectorAll("nav button")) {
+      const on = button.dataset.view === view;
+      this._get("#view-" + button.dataset.view).hidden = !on;
+      button.setAttribute("aria-pressed", String(on));
+    }
+    if (view === "schema") this._diagram.render();
+    if (view === "operation") {
+      this._operation.activity();
+      this._operation.messages();
+    }
+  }
+
+  _entityId(binding) {
+    if (typeof binding !== "string" || !binding) return undefined;
+    if (binding.includes(".")) return this._hass?.states?.[binding] ? binding : undefined;
+    return Object.hasOwn(this._ids, binding) ? this._ids[binding] : undefined;
+  }
+
+  _reading(binding) {
+    if (this._demo) return demoReading(binding, this._demo);
+    const id = this._entityId(binding);
+    if (!id) return undefined;
+    if (this._operation?.replayTime !== null && this._operation?.replayData) {
+      return readingAt(this._operation.replayData.get(id), this._operation.replayTime);
+    }
+    return this._hass?.states[id];
+  }
+
+  _kind(binding) {
+    const definition = this._rows.get(binding);
+    if (definition) return definition.kind;
+    const id = this._entityId(binding);
+    if (id?.startsWith("binary_sensor.") || id?.startsWith("switch.")) return "bool";
+    const entity = this._reading(binding);
+    return DECIMAL.test(entity?.state) ? entity.attributes?.unit_of_measurement || "" : "text";
+  }
+
+  _describe(reading) {
+    if (!reading) return "—";
+    const raw = reading.state;
+    const kind = Object.hasOwn(reading.attributes || {}, "unit_of_measurement") ? reading.attributes.unit_of_measurement
+      : active(raw) !== null && !DECIMAL.test(raw) ? "bool" : DECIMAL.test(raw) ? "" : "text";
+    return labelValue(raw, kind, reading.attributes);
+  }
+
+  _setDemo(mode) {
+    if (this._demoTimer) window.clearInterval(this._demoTimer);
+    this._demo = mode;
+    this._demoTimer = mode && this.isConnected ? window.setInterval(() => this._updateReadings(), 1200) : null;
+    this._updateReadings();
+  }
+
+  async _loadLayout() {
+    const token = ++this._layoutRequest;
+    try {
+      const data = await this._hass.callWS({ type: "ems_esp_boiler_monitor/layout" });
+      if (token !== this._layoutRequest || this._layoutDirty) return;
+      this._revision = data.revision;
+      this._diagram.init(data);
+      this._operation.settings();
+    } catch {
+      if (token === this._layoutRequest) this._diagram.status.textContent = "Uložené schéma se nepodařilo načíst. Je zobrazená výchozí sestava.";
+    }
+  }
+
+  _layoutChanged() {
+    this._layoutDirty = true;
+    this._layoutStatus("Máš neuložené změny ve schématu nebo v nastavení.");
+    this._operation.settings();
+  }
+
+  _layoutStatus(text) {
+    this._diagram.status.textContent = text;
+    this._operation.saveStatus.textContent = text;
+  }
+
+  async _saveLayout() {
+    if (!this._canEdit() || this._layoutSaving) return;
+    this._layoutSaving = true;
+    const layout = structuredClone(this._diagram.layout);
+    this._layoutStatus("Ukládám schéma a nastavení…");
+    try {
+      const data = await this._hass.callWS({
+        type: "ems_esp_boiler_monitor/layout/save", layout, revision: this._revision,
+      });
+      this._revision = data.revision;
+      this._diagram.backups = data.backups;
+      this._layoutDirty = JSON.stringify(layout) !== JSON.stringify(this._diagram.layout);
+      this._diagram.renderTools();
+      this._layoutStatus(this._layoutDirty ? "Uloženo. Novější rozpracované změny ještě čekají." : "Schéma a nastavení uloženy.");
+    } catch (error) {
+      const message = error?.code === "conflict"
+        ? "Schéma mezitím změnil jiný uživatel. Exportuj své změny a pak obnov stránku."
+        : "Uložení selhalo. Zkontroluj formát entit a údaje ve schématu.";
+      this._layoutStatus(message);
+    } finally {
+      this._layoutSaving = false;
+    }
   }
 
   _renderGroups() {
@@ -214,16 +384,28 @@ class EmsEspBoilerPanel extends HTMLElement {
     let available = 0;
     for (const [key, { button, value, kind }] of this._rows) {
       const id = this._ids[key];
-      const entity = this._hass.states[id];
+      const entity = this._reading(key);
       const raw = entity?.state;
       const text = labelValue(raw, kind, entity?.attributes);
       const enabled = kind === "bool" && active(raw) === true;
       if (isAvailable(raw)) available++;
       if (value.textContent !== text) value.textContent = text;
       if (value.dataset.active !== String(enabled)) value.dataset.active = String(enabled);
-      button.disabled = !id;
+      button.disabled = !id || Boolean(this._demo);
       button.title = id || "EMS‑ESP tuto hodnotu nezpřístupňuje.";
     }
+    this._operation?.activity();
+    if (this._view === "schema" && !this._diagram.dragging) {
+      const stateKey = JSON.stringify([...this._diagram.layout.nodes.map((item) => item.binding),
+        ...this._diagram.layout.pipes.flatMap((item) => [item.active, item.temperature])]
+        .map((key) => this._reading(key)?.state ?? null));
+      if (stateKey !== this._schemaKey) {
+        this._schemaKey = stateKey;
+        this._diagram.draw();
+      }
+    }
+    if (this._demo) { this._setStatus("Ukázková data · skutečný kotel se neovládá."); return; }
+    if (this._operation?.replayData) { this._setStatus("Přehrávání historie · zobrazen je vybraný čas."); return; }
     if (this._loading) return;
     const count = Object.keys(this._ids).length;
     if (this._scanError) this._setStatus("Načtení entit se nezdařilo. Zkus je načíst znovu.");
@@ -232,13 +414,18 @@ class EmsEspBoilerPanel extends HTMLElement {
     else this._setStatus(`${available} z ${count} nalezených hodnot je dostupných.`);
   }
 
-  async _openHistory(key, name, kind) {
-    const id = this._ids[key];
-    if (!id) return;
+  async _openHistory(key, name, kind, hours = 24) {
+    const id = this._entityId(key);
+    if (!id || this._demo) return;
     const dialog = this._get("dialog");
     const canvas = this._get("canvas");
     const summary = this._get("#history-summary");
     const request = ++this._historyRequest;
+    this._historyField = [key, name, kind];
+    this._historyGraph = null;
+    this._get("#history-point").textContent = "";
+    this._get("#history-range").value = String(hours);
+    this._get("#history-range-label").hidden = kind === "text";
     this._detailEntity = id;
     this._get("#history-title").textContent = name;
     canvas.hidden = true;
@@ -247,9 +434,9 @@ class EmsEspBoilerPanel extends HTMLElement {
       summary.textContent = labelValue(this._hass.states[id]?.state, kind);
       return;
     }
-    summary.textContent = "Načítám historii za 24 hodin…";
+    summary.textContent = "Načítám historii…";
     const end = Date.now();
-    const start = end - HISTORY_HOURS * 3600000;
+    const start = end - hours * 3600000;
     const query = new URLSearchParams({
       end_time: new Date(end).toISOString(),
       filter_entity_id: id,
@@ -275,14 +462,32 @@ class EmsEspBoilerPanel extends HTMLElement {
       const min = values.reduce((a, b) => Math.min(a, b));
       const max = values.reduce((a, b) => Math.max(a, b));
       const attributes = this._hass.states[id]?.attributes;
-      summary.textContent = kind === "bool" ? "Průběh stavu za 24 hodin"
-        : `Za 24 hodin · min. ${labelValue(String(min), kind, attributes)} · max. ${labelValue(String(max), kind, attributes)}`;
+      summary.textContent = kind === "bool" ? `Průběh stavu za ${hours} hodin`
+        : `Za ${hours} hodin · min. ${labelValue(String(min), kind, attributes)} · max. ${labelValue(String(max), kind, attributes)}`;
+      canvas.setAttribute("aria-label", `Graf hodnot za posledních ${hours} hodin`);
+      this._historyGraph = { points, start, end, kind, attributes };
       this._draw(canvas, points, start, end, kind === "bool" ? 0 : min, kind === "bool" ? 1 : max);
     } catch {
       if (request === this._historyRequest && dialog.open) {
         summary.textContent = "Historii se nepodařilo načíst z Home Assistantu.";
       }
     }
+  }
+
+  _inspectHistory(event) {
+    const data = this._historyGraph;
+    if (!data) return;
+    const bounds = event.target.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    const time = data.start + ratio * (data.end - data.start);
+    const point = readingAt(data.points, time);
+    const target = this._get("#history-point");
+    if (!point || point.value === null) {
+      target.textContent = "V tomto čase chybí hodnota.";
+      return;
+    }
+    const date = new Date(time).toLocaleString("cs-CZ");
+    target.textContent = date + " · " + labelValue(String(point.value), data.kind, data.attributes);
   }
 
   _draw(canvas, points, start, end, min, max) {
@@ -312,9 +517,15 @@ class EmsEspBoilerPanel extends HTMLElement {
 }
 
 class EmsEspBoilerCard extends EmsEspBoilerPanel {
+  constructor() {
+    super();
+    this._card = true;
+  }
+
   setConfig(config) {
     this._modelOverride = config.kotel?.trim();
     this._get("#subtitle").textContent = this._modelOverride || this._model;
+    this._showView(["schema", "operation"].includes(config.view) ? config.view : "readings");
   }
 
   getCardSize() {
@@ -333,3 +544,4 @@ if (!customElements.get("ems-esp-boiler-card")) {
     description: "Živé hodnoty a historie plynového kotle připojeného přes EMS‑ESP.",
   });
 }
+

@@ -14,7 +14,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install layout validation test dependency
+        run: python3 -m pip install voluptuous==0.15.2
       - name: Test MQTT discovery mapping
         run: python3 -m unittest discover -s tests -v
       - name: Check JavaScript syntax
-        run: node --check custom_components/ems_esp_boiler_monitor/frontend/boiler-panel.js
+        run: node --input-type=module --check < custom_components/ems_esp_boiler_monitor/frontend/boiler-panel.js
+      - name: Test schema and history helpers
+        run: node --test tests/test_operation.mjs

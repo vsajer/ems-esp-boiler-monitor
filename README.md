@@ -20,6 +20,19 @@ Panel načítá dostupné hodnoty živě. Kliknutím na číselný nebo stavový
 
 ![Český panel EMS-ESP s ukázkovými hodnotami kotle](docs/images/prehled-kotle.png)
 
+## Rozšíření ve vývojové větvi
+
+Funkce v této části jsou dostupné ve větvi `main`. Pro jejich ruční instalaci stáhni [ZIP vývojové větve](https://github.com/vsajer/ems-esp-boiler-monitor/archive/refs/heads/main.zip) a postupuj podle návodu níže. Pro vlastní repozitář v Marketplace je zatím k dispozici stabilní verze 1.0.0.
+
+![Editor hydraulického schématu s ukázkovými daty](docs/images/schema-editor.png)
+
+- **Schéma → Upravit schéma** otevře editor pro správce. Přidej kotel, radiátor, podlahový okruh, zásobník, čerpadlo, filtr nebo další prvky. Přetahuj je po mřížce, otáčej a zrcadli. U potrubí vyber oba prvky, uprav připojovací strany a přidej tažné ohyby. Podmínka animace a barva potrubí vycházejí z přiřazených hodnot.
+- **Průvodce** nabídne sestavu s průtokovým ohřevem, samotným vytápěním, zásobníkem nebo podlahovým okruhem. Schéma je orientační přehled pro sledování instalace.
+- **Uložit na server** uloží rozložení v Home Assistantu. Editor umožňuje vrátit změny, obnovit posledních deset předchozích uložených rozložení a přenést nastavení pomocí souboru JSON.
+- **Provoz a údržba** umí vysvětlit aktuální režim, přehrát zaznamenaných 6 hodin až 3 dny, ukázat pozorovanou topnou křivku a hlídat termíny údržby. Simulace má ukázkové scénáře pro zimu, přechodné období, teplou vodu a výpadek brány.
+- **Spotřeba plynu** potřebuje kumulativní entitu plynoměru s historií v Recorderu. Lze porovnat dvě navazující týdenní období. Zaokrouhlené náklady vycházejí ze zadané ceny za jednotku plynoměru.
+- **Provozní záznamy** zachycují změny režimu, dostupnosti, poslední chybový kód, nastavené meze tlaku a termíny údržby. Událost `ems_esp_boiler_monitor_message` lze použít v automatizacích Home Assistantu. Tlakové meze jsou volitelné a slouží ke sledování.
+
 <!-- ha-marketplace:exclude-start -->
 ## Instalace přes Marketplace nebo HACS
 
@@ -45,13 +58,15 @@ Pokud máš nainstalovaný dřívější fork, přidej tuto integraci jako novou
 type: custom:ems-esp-boiler-card
 ```
 
-Karta přebírá název z nastavení integrace. Volitelně ho lze přepsat položkou `kotel` v konfiguraci karty.
+Karta přebírá název z nastavení integrace. Volitelně ho lze přepsat položkou `kotel` v konfiguraci karty. Ve vývojové větvi lze zvolit počáteční pohled pomocí `view: schema` nebo `view: operation`.
 
 ## Ověření při vývoji
 
 ```sh
+python -m pip install voluptuous==0.15.2
 python -m unittest discover -s tests
-node --check custom_components/ems_esp_boiler_monitor/frontend/boiler-panel.js
+node --input-type=module --check < custom_components/ems_esp_boiler_monitor/frontend/boiler-panel.js
+node --test tests/test_operation.mjs
 ```
 
 [Dokumentace EMS‑ESP a nastavení MQTT](https://docs.emsesp.org/Configuring) · [Přehled podporovaných kotlů](https://docs.emsesp.org/Boilers) · [Licence MIT](LICENSE)

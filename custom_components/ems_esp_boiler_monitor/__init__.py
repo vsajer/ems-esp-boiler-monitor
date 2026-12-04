@@ -3,6 +3,8 @@
 from pathlib import Path
 from typing import Any
 
+import voluptuous as vol
+
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
@@ -12,6 +14,7 @@ from homeassistant.helpers import entity_registry
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
+    ASSET_ROOT,
     ASSET_URL,
     CONF_MODEL,
     CONF_MQTT_BASE,
@@ -23,6 +26,72 @@ from .const import (
     TITLE,
 )
 from .entities import find_boiler_entities
+from .events import BoilerEvents
+from .layout_store import LayoutStore, RevisionError
+
+_LAYOUT_KEY = f"{DOMAIN}_layout"
+_EVENTS_KEY = f"{DOMAIN}_events"
+
+
+@websocket_api.websocket_command({"type": f"{DOMAIN}/messages"})
+@callback
+def async_messages(hass: HomeAssistant, connection: websocket_api.ActiveConnection, request: dict) -> None:
+    """Return log entries visible to the requesting user."""
+    events = hass.data.get(_EVENTS_KEY)
+    if events is None:
+        connection.send_error(request["id"], "not_loaded", "Integrace není načtená.")
+        return
+    messages = []
+    for item in events.messages():
+        entity_id = item.get("entity_id")
+        if not entity_id or connection.user.permissions.check_entity(entity_id, POLICY_READ):
+            messages.append({key: item[key] for key in ("time", "kind", "text")})
+    connection.send_result(request["id"], messages)
+
+
+@websocket_api.websocket_command({"type": f"{DOMAIN}/layout"})
+@callback
+def async_layout(hass: HomeAssistant, connection: websocket_api.ActiveConnection, request: dict) -> None:
+    """Read the layout and its revision. Backups are visible to admins only."""
+    store = hass.data.get(_LAYOUT_KEY)
+    if store is None:
+        connection.send_error(request["id"], "not_loaded", "Integrace není načtená.")
+        return
+    data = store.snapshot()
+    if not connection.user.is_admin:
+        data.pop("backups")
+        if layout := data["layout"]:
+            for item in [layout, *layout["nodes"], *layout["pipes"]]:
+                for key in ("binding", "active", "temperature", "gasMeter", "room"):
+                    entity_id = item.get(key)
+                    if entity_id and "." in entity_id and not connection.user.permissions.check_entity(
+                        entity_id, POLICY_READ
+                    ):
+                        item[key] = ""
+    connection.send_result(request["id"], data)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {"type": f"{DOMAIN}/layout/save", vol.Required("layout"): dict, vol.Required("revision"): int}
+)
+@websocket_api.async_response
+async def async_save_layout(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, request: dict
+) -> None:
+    """Save new editor state without changing the settings of the boiler."""
+    store = hass.data.get(_LAYOUT_KEY)
+    if store is None:
+        connection.send_error(request["id"], "not_loaded", "Integrace není načtená.")
+        return
+    try:
+        data = await store.async_save(request["layout"], request["revision"])
+    except RevisionError:
+        connection.send_error(request["id"], "conflict", "Schéma už upravil jiný uživatel.")
+    except (vol.Invalid, ValueError):
+        connection.send_error(request["id"], "invalid_layout", "Schéma obsahuje neplatné údaje.")
+    else:
+        connection.send_result(request["id"], data)
 
 
 @websocket_api.websocket_command({"type": f"{DOMAIN}/readings"})
@@ -54,14 +123,23 @@ def async_readings(
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the read endpoint and serve the panel script once per HA start."""
-    script = Path(__file__).parent / "frontend" / "boiler-panel.js"
-    await hass.http.async_register_static_paths([StaticPathConfig(ASSET_URL, str(script), False)])
+    assets = Path(__file__).parent / "frontend"
+    await hass.http.async_register_static_paths([StaticPathConfig(ASSET_ROOT, str(assets), False)])
     websocket_api.async_register_command(hass, async_readings)
+    websocket_api.async_register_command(hass, async_layout)
+    websocket_api.async_register_command(hass, async_save_layout)
+    websocket_api.async_register_command(hass, async_messages)
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Add the dashboard to the sidebar and make its card available."""
+    store = LayoutStore(hass, entry.entry_id)
+    await store.async_load()
+    settings = {**entry.data, **entry.options}
+    events = BoilerEvents(hass, entry.entry_id, settings.get(CONF_MQTT_BASE, DEFAULT_MQTT_BASE), store)
+    await events.async_start()
+    entry.async_on_unload(events.async_stop)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_PATH,
@@ -72,6 +150,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         require_admin=False,
     )
     hass.data[DOMAIN] = entry
+    hass.data[_LAYOUT_KEY] = store
+    hass.data[_EVENTS_KEY] = events
     frontend.add_extra_js_url(hass, ASSET_URL)
     entry.async_on_unload(entry.add_update_listener(_reload))
     return True
@@ -85,4 +165,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     frontend.async_remove_panel(hass, PANEL_PATH, warn_if_unknown=False)
     frontend.remove_extra_js_url(hass, ASSET_URL)
     hass.data.pop(DOMAIN, None)
+    hass.data.pop(_LAYOUT_KEY, None)
+    hass.data.pop(_EVENTS_KEY, None)
     return True
