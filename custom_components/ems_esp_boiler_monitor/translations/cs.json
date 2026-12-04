@@ -1,0 +1,32 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "EMS-ESP Přehled kotle",
+        "description": "Vyber název pro svůj kotel a nastav základ tématu, který vidíš v nastavení brány EMS-ESP.",
+        "data": {
+          "boiler_model": "Model kotle",
+          "mqtt_base": "Základ tématu MQTT"
+        },
+        "data_description": {
+          "boiler_model": "Název zobrazovaný v přehledu.",
+          "mqtt_base": "Pro formát Single instance, short name ponech ems-esp. U více instancí zadej základ tématu vybrané brány."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Přehled kotle už je přidaný."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Nastavení přehledu kotle",
+        "data": {
+          "boiler_model": "Model kotle",
+          "mqtt_base": "Základ tématu MQTT"
+        }
+      }
+    }
+  }
+}

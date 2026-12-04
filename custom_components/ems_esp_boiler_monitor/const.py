@@ -1,0 +1,11 @@
+"""Names and defaults shared by the integration."""
+
+DOMAIN = "ems_esp_boiler_monitor"
+TITLE = "EMS-ESP Přehled kotle"
+PANEL_PATH = "ems-esp-boiler-monitor"
+PANEL_ELEMENT = "ems-esp-boiler-panel"
+ASSET_URL = "/ems_esp_boiler_monitor_assets/boiler-panel.js"
+CONF_MQTT_BASE = "mqtt_base"
+CONF_MODEL = "boiler_model"
+DEFAULT_MQTT_BASE = "ems-esp"
+DEFAULT_MODEL = "Bosch Condens 2300i W"
