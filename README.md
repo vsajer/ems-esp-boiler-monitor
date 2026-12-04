@@ -20,7 +20,7 @@ Panel načítá dostupné hodnoty živě. Kliknutím na číselný nebo stavový
 
 ![Český panel EMS-ESP s ukázkovými hodnotami kotle](docs/images/prehled-kotle.png)
 
-<!-- HACS-IGNORE:start -->
+<!-- ha-marketplace:exclude-start -->
 ## Instalace přes Marketplace nebo HACS
 
 [![Otevřít repozitář integrace v Home Assistantu](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=vsajer&repository=ems-esp-boiler-monitor&category=integration)
@@ -37,7 +37,7 @@ Odkaz otevře Marketplace nebo HACS v tvém Home Assistantu. Pokud katalog repoz
 
 Pokud máš nainstalovaný dřívější fork, přidej tuto integraci jako novou. Panel má vlastní doménu `ems_esp_boiler_monitor`. Dřívější integraci můžeš odebrat po ověření, že nový panel zobrazuje očekávané hodnoty.
 
-<!-- HACS-IGNORE:end -->
+<!-- ha-marketplace:exclude-end -->
 
 ### Karta na dashboardu
 
