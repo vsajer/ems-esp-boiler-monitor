@@ -42,7 +42,7 @@ Odkaz otevře Marketplace nebo HACS v tvém Home Assistantu. Pokud katalog repoz
 
 1. V EMS‑ESP zapni MQTT a **Home Assistant MQTT Discovery**. Pro jednu bránu použij formát ID **Single instance, short name**.
 2. V Home Assistantu ověř v **Nastavení → Zařízení a služby → MQTT**, že se zobrazují entity kotle.
-3. [Stáhni ZIP verze 1.1.0](https://github.com/vsajer/ems-esp-boiler-monitor/archive/refs/tags/v1.1.0.zip) a rozbal ho. Složku `custom_components/ems_esp_boiler_monitor` z archivu zkopíruj do `/config/custom_components/` a restartuj Home Assistant.
+3. [Stáhni instalační ZIP](https://github.com/vsajer/ems-esp-boiler-monitor/releases/latest/download/ems_esp_boiler_monitor.zip) a rozbal jeho obsah do složky `/config/custom_components/ems_esp_boiler_monitor/`. Potom restartuj Home Assistant.
 4. V **Nastavení → Zařízení a služby → Přidat integraci** vyhledej **EMS-ESP Přehled kotle** a otevři novou položku v postranní nabídce.
 5. U formátu ID pro více instancí nastav základ tématu MQTT podle vybrané brány. Jakmile přibudou nové entity, stiskni v panelu **Načíst entity**.
 
