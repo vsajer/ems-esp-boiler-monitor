@@ -1,8 +1,8 @@
-# EMS‑ESP Přehled kotle
+# Přehled topení pro EMS‑ESP
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="custom_components/ems_esp_boiler_monitor/brand/icon.png">
-  <img src="custom_components/ems_esp_boiler_monitor/brand/logo.png" width="360" alt="Logo EMS-ESP Přehled kotle">
+  <img src="custom_components/ems_esp_boiler_monitor/brand/icon.png" width="110" alt="Logo Přehled topení">
 </picture>
 
 Samostatná česká integrace pro sledování plynového kotle v Home Assistantu přes **EMS‑ESP a MQTT**. Výchozí model je **Bosch Condens 2300i W**. Název kotle se dá změnit při instalaci i později v nastavení. Stejný panel funguje s dalšími plynovými kotli, které přes EMS‑ESP poskytují odpovídající entity.
@@ -36,14 +36,14 @@ Panel načítá dostupné hodnoty živě. Kliknutím na číselný nebo stavový
 
 [![Otevřít repozitář integrace v Home Assistantu](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=vsajer&repository=ems-esp-boiler-monitor&category=integration)
 
-Odkaz otevře Marketplace nebo HACS v tvém Home Assistantu. Pokud katalog repozitář zatím nezná, potvrď přidání vlastního repozitáře jako **Integrace**. Po instalaci přidej **EMS-ESP Přehled kotle** v nastavení zařízení a služeb.
+Odkaz otevře Marketplace nebo HACS v tvém Home Assistantu. Pokud katalog repozitář zatím nezná, potvrď přidání vlastního repozitáře jako **Integrace**. Po instalaci přidej **Přehled topení** v nastavení zařízení a služeb.
 
 ## Ruční instalace v Home Assistantu
 
 1. V EMS‑ESP zapni MQTT a **Home Assistant MQTT Discovery**. Pro jednu bránu použij formát ID **Single instance, short name**.
 2. V Home Assistantu ověř v **Nastavení → Zařízení a služby → MQTT**, že se zobrazují entity kotle.
 3. [Stáhni instalační ZIP](https://github.com/vsajer/ems-esp-boiler-monitor/releases/latest/download/ems_esp_boiler_monitor.zip) a rozbal jeho obsah do složky `/config/custom_components/ems_esp_boiler_monitor/`. Potom restartuj Home Assistant.
-4. V **Nastavení → Zařízení a služby → Přidat integraci** vyhledej **EMS-ESP Přehled kotle** a otevři novou položku v postranní nabídce.
+4. V **Nastavení → Zařízení a služby → Přidat integraci** vyhledej **Přehled topení** a otevři novou položku v postranní nabídce.
 5. U formátu ID pro více instancí nastav základ tématu MQTT podle vybrané brány. Jakmile přibudou nové entity, stiskni v panelu **Načíst entity**.
 
 Pokud máš nainstalovaný dřívější fork, přidej tuto integraci jako novou. Panel má vlastní doménu `ems_esp_boiler_monitor`. Dřívější integraci můžeš odebrat po ověření, že nový panel zobrazuje očekávané hodnoty.
@@ -85,6 +85,12 @@ Nastavení vybraného prvku a přiblížení jsou nad plátnem. Ve výchozím m�
 - Animace kotle a jednotek reaguje na přiřazený stav provozu. Plynový kotel ve výchozím stavu používá údaj hořáku z EMS‑ESP. U kombinovaného bojleru lze stav teplovodního a elektrického ohřevu nastavit zvlášť.
 - Bojlery mají přívod studené a výstup teplé vody zespodu. U teplovodní spirály jsou obě topná hrdla z boku. Vodoměr a plynoměr ukazují hodnotu senzoru přímo na číselníku.
 - Při otevření starého schématu se přesunutá hrdla přepojí automaticky. U těchto spojů se znovu vypočítá trasa. Samostatný kouřovod z výchozí sestavy se nahradí vnitřním zakreslením v kotli.
+
+### Jazyk rozhraní
+
+Panel, karty, editor a nastavení podporují češtinu, angličtinu, němčinu, polštinu a slovenštinu. Panel sleduje jazyk uživatelského profilu Home Assistantu. Název v postranní nabídce sleduje jazyk systému. Vlastní názvy zařízení a komponent zůstávají tak, jak byly uložené.
+
+Výchozí potrubí a hrdla mají tenčí kresbu. Při zobrazení starých tras se krátké odskoky mezi rovnoběžnými úseky sloučí tam, kde to dovolí poloha hrdel.
 
 ## Ověření při vývoji
 

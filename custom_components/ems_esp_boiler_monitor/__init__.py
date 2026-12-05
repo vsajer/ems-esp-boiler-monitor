@@ -23,7 +23,7 @@ from .const import (
     DOMAIN,
     PANEL_ELEMENT,
     PANEL_PATH,
-    TITLE,
+    panel_title,
 )
 from .entities import find_boiler_entities
 from .events import BoilerEvents
@@ -173,11 +173,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     events = BoilerEvents(hass, entry.entry_id, settings.get(CONF_MQTT_BASE, DEFAULT_MQTT_BASE), store)
     await events.async_start()
     entry.async_on_unload(events.async_stop)
+    title = panel_title(hass.config.language)
+    if entry.title == "EMS-ESP Přehled kotle":
+        hass.config_entries.async_update_entry(entry, title=title)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_PATH,
         webcomponent_name=PANEL_ELEMENT,
-        sidebar_title=TITLE,
+        sidebar_title=title,
         sidebar_icon="mdi:water-boiler",
         module_url=ASSET_URL,
         require_admin=False,

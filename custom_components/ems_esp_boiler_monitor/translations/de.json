@@ -1,0 +1,36 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Heizungsübersicht",
+        "description": "Gib einen Namen für die Wärmequelle und das Basistopic aus den EMS-ESP-Gateway-Einstellungen ein.",
+        "data": {
+          "boiler_model": "Modell der Wärmequelle",
+          "mqtt_base": "MQTT-Basistopic"
+        },
+        "data_description": {
+          "boiler_model": "Name, der in der Übersicht angezeigt wird.",
+          "mqtt_base": "Behalte ems-esp für Single instance, short name bei. Gib bei mehreren Instanzen das Basistopic des gewählten Gateways ein."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Die Heizungsübersicht ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Einstellungen der Heizungsübersicht",
+        "data": {
+          "boiler_model": "Modell der Wärmequelle",
+          "mqtt_base": "MQTT-Basistopic"
+        },
+        "data_description": {
+          "boiler_model": "Name, der in der Übersicht angezeigt wird.",
+          "mqtt_base": "Behalte ems-esp für Single instance, short name bei. Gib bei mehreren Instanzen das Basistopic des gewählten Gateways ein."
+        }
+      }
+    }
+  }
+}

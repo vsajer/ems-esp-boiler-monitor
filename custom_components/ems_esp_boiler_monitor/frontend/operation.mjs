@@ -1,10 +1,10 @@
 import { isOn, numberOf } from "./schema.mjs";
+import { formatDate, formatNumber } from "./localization.mjs";
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
-const NUMBER = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 2 });
-const TIMESTAMP = new Intl.DateTimeFormat("cs-CZ", { dateStyle: "short", timeStyle: "short" });
-const DAY_NAME = new Intl.DateTimeFormat("cs-CZ", { weekday: "short", day: "numeric", month: "numeric" });
+const displayNumber = (value) => formatNumber(value, { maximumFractionDigits: 2 });
+const displayTime = (time) => formatDate(time, { dateStyle: "short", timeStyle: "short" });
 export const DEMOS = { cold: "Zimní vytápění", warm: "Přechodné období", water: "Odběr teplé vody", fault: "Výpadek brány" };
 const BOILER_STATES = ["burner", "heating", "hotWater"];
 
@@ -271,7 +271,7 @@ export class OperationView {
     const back = numberOf(this.read("return"));
     const returnUnit = this.read("return")?.attributes?.unit_of_measurement;
     const difference = expected === "°C" && returnUnit === expected && supply !== null && back !== null
-      ? " · rozdíl výstup a zpátečka " + NUMBER.format(supply - back) + " °C" : "";
+      ? " · rozdíl výstup a zpátečka " + displayNumber(supply - back) + " °C" : "";
     const text = mode + difference;
     if (this.operations.textContent !== text) this.operations.textContent = text;
     const alerts = [];
@@ -297,7 +297,10 @@ export class OperationView {
     this.meterForm.hidden = !this.canEdit();
     this.taskForm.hidden = !this.canEdit();
     this.tasks.replaceChildren(...layout.tasks.slice().sort((a, b) => a.due.localeCompare(b.due)).map((task) => {
-      const line = dom("div", { className: "task-row", textContent: task.due + " · " + task.label + " " });
+      const line = dom("div", { className: "task-row" });
+      const name = dom("span", { textContent: task.due + " · " + task.label + " " });
+      name.setAttribute("data-untranslated", "");
+      line.append(name);
       if (this.canEdit()) {
         line.append(this.button("Hotovo", () => {
           this.change((state) => {
@@ -355,7 +358,7 @@ export class OperationView {
     if (!this.replayData) return;
     this.slider.value = String(value);
     this.replayTime = Math.min(this.end, this.start + value * 60000);
-    this.replayStatus.textContent = "Historie · " + TIMESTAMP.format(this.replayTime);
+    this.replayStatus.textContent = "Historie · " + displayTime(this.replayTime);
     this.setTime(true);
   }
 
@@ -417,19 +420,20 @@ export class OperationView {
         return;
       }
       const price = this.layout().gasPrice;
-      let note = "Za " + days + " dní: " + NUMBER.format(total) + " " + unit;
-      if (price > 0) note += " · " + NUMBER.format(total * price) + " Kč";
+      let note = "Za " + days + " dní: " + displayNumber(total) + " " + unit;
+      if (price > 0) note += " · " + displayNumber(total * price) + " Kč";
       if (discontinuities) note += " · přerušené úseky: " + discontinuities;
       if (compare) {
         const previous = meterTotals(records, previousStart, start - 1);
         note += previous.intervals
-          ? ". Předchozí období: " + NUMBER.format(previous.total) + " " + unit
-            + " · rozdíl " + NUMBER.format(total - previous.total) + " " + unit + "."
+          ? ". Předchozí období: " + displayNumber(previous.total) + " " + unit
+            + " · rozdíl " + displayNumber(total - previous.total) + " " + unit + "."
           : ". Pro předchozí období chybí dost údajů.";
       }
       this.meterStatus.textContent = note;
       this.table(this.meterTable, ["Den záznamu", "Změna (" + unit + ")", "Cena"], daily.map((row) =>
-        [DAY_NAME.format(row.date), NUMBER.format(row.value), price > 0 ? NUMBER.format(row.value * price) + " Kč" : "—"]));
+        [formatDate(row.date, { weekday: "short", day: "numeric", month: "numeric" }), displayNumber(row.value),
+          price > 0 ? displayNumber(row.value * price) + " Kč" : "—"]));
     } catch {
       if (token === this.historyRequest) this.meterStatus.textContent = "Spotřebu se nepodařilo načíst z Recorderu.";
     }
@@ -476,8 +480,8 @@ export class OperationView {
       this.curveStatus.textContent = "Průměry po venkovních pásmech za posledních 7 dní. Jednotlivé vzorky jsou od sebe hodinu.";
       this.table(this.curveTable, ["Venkovní pásmo", "Požad. výstup", "Místnost", "Vzorky"],
         [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([bucket, values]) =>
-          [bucket + " až " + (bucket + 5) + " °C", NUMBER.format(values.target / values.count) + " °C",
-            values.roomCount ? NUMBER.format(values.room / values.roomCount) + " °C" : "—", values.count]));
+          [bucket + " až " + (bucket + 5) + " °C", displayNumber(values.target / values.count) + " °C",
+            values.roomCount ? displayNumber(values.room / values.roomCount) + " °C" : "—", values.count]));
     } catch {
       if (token === this.curveRequest) this.curveStatus.textContent = "Topnou křivku se nepodařilo načíst.";
     }
@@ -492,7 +496,7 @@ export class OperationView {
       if (token !== this.messageRequest) return;
       this.messageStatus.textContent = entries.length ? "" : "Zatím není zaznamenána žádná událost.";
       this.table(this.messageTable, ["Čas", "Událost"], entries.slice(0, 20).map((entry) =>
-        [TIMESTAMP.format(new Date(entry.time)), entry.text]));
+        [displayTime(new Date(entry.time)), entry.text]));
     } catch {
       if (token === this.messageRequest) this.messageStatus.textContent = "Provozní záznamy nejsou dostupné.";
     }

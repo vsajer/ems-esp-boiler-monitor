@@ -1,0 +1,36 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Przegląd ogrzewania",
+        "description": "Podaj nazwę źródła ciepła i temat bazowy z ustawień bramy EMS-ESP.",
+        "data": {
+          "boiler_model": "Model źródła ciepła",
+          "mqtt_base": "Bazowy temat MQTT"
+        },
+        "data_description": {
+          "boiler_model": "Nazwa wyświetlana w przeglądzie.",
+          "mqtt_base": "Dla formatu Single instance, short name pozostaw ems-esp. Przy wielu instancjach podaj temat bazowy wybranej bramy."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Przegląd ogrzewania jest już skonfigurowany."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ustawienia przeglądu ogrzewania",
+        "data": {
+          "boiler_model": "Model źródła ciepła",
+          "mqtt_base": "Bazowy temat MQTT"
+        },
+        "data_description": {
+          "boiler_model": "Nazwa wyświetlana w przeglądzie.",
+          "mqtt_base": "Dla formatu Single instance, short name pozostaw ems-esp. Przy wielu instancjach podaj temat bazowy wybranej bramy."
+        }
+      }
+    }
+  }
+}

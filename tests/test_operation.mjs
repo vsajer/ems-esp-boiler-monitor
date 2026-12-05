@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { demoReading, meterTotals, modeFor, readingAt } from "../custom_components/ems_esp_boiler_monitor/frontend/operation.mjs";
-import { addHeatPumpPair, alignNode, drawingPort, electricReading, isLayout, layoutPreset, orthogonalPoints, pipeRoute, shiftPipeSection, updateLayoutPorts } from "../custom_components/ems_esp_boiler_monitor/frontend/schema.mjs";
+import { addHeatPumpPair, alignNode, drawingPort, electricReading, isLayout, layoutPreset, orthogonalPoints, pipeRoute, shiftPipeSection, smoothShortJogs, updateLayoutPorts } from "../custom_components/ems_esp_boiler_monitor/frontend/schema.mjs";
 
 test("each preset is valid and rotated ports follow the component", () => {
   for (const mode of ["flow", "tank", "tankElectric", "tankHybrid", "floor", "heat"]) {
@@ -93,6 +93,14 @@ test("legacy redundant bends collapse and moving a middle run replaces its two c
   assert.deepEqual(shiftPipeSection(route, 1, 25, 30, 5), [[175, 100], [175, 240]]);
 });
 
+test("short offsets in a thick pipe merge without moving its ports", () => {
+  const start = [300, 100], end = [40, 440];
+  const points = [start, [140, 100], [140, 340], [132, 340], [132, 440], end];
+  assert.deepEqual(smoothShortJogs(points, 18), [start, [140, 100], [140, 440], end]);
+  const fixed = [[140, 100], [140, 340], [132, 340], [132, 440]];
+  assert.deepEqual(smoothShortJogs(fixed, 18), fixed);
+  assert.deepEqual(smoothShortJogs(points, 6), points);
+});
 test("automatic routing respects a scaled radiator's port even when connecting from behind", () => {
   const radiator = { type: "radiator", x: 400, y: 200, size: 150 };
   const pump = { type: "pump", x: 100, y: 200 };

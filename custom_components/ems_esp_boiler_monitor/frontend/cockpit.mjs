@@ -1,4 +1,5 @@
 import { isOn, numberOf } from "./schema.mjs";
+import { formatDate, formatNumber } from "./localization.mjs";
 
 const icons = {
   boiler: '<rect x="5" y="3" width="14" height="16" rx="3"/><path d="M8 19v2m8-2v2m-5-6c-3-1-2-4 0-5 0 2 2 1 2-1 3 3 2 6-2 6z"/>',
@@ -71,8 +72,6 @@ export const dashboard = `
     </details>
   </div>`;
 
-const TIME = new Intl.DateTimeFormat("cs-CZ", { dateStyle: "short", timeStyle: "short" });
-const DECIMAL = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 1 });
 
 export class CockpitView {
   constructor({ root, read, describe, open, onEvents }) {
@@ -155,7 +154,7 @@ export class CockpitView {
       if (out !== null && back !== null && this.read("supply")?.attributes?.unit_of_measurement === "°C"
         && this.read("return")?.attributes?.unit_of_measurement === "°C") {
         rows.push(["Výstup a zpátečka", this.describe(this.read("supply"), "supply") + " / "
-          + this.describe(this.read("return"), "return") + " · rozdíl " + DECIMAL.format(out - back) + " K", "cool"]);
+          + this.describe(this.read("return"), "return") + " · rozdíl " + formatNumber(out - back, { maximumFractionDigits: 1 }) + " K", "cool"]);
       }
       const pressure = this.describe(this.read("pressure"), "pressure");
       const water = this.describe(this.read("waterTemperature"), "waterTemperature");
@@ -175,11 +174,13 @@ export class CockpitView {
     return article;
   }
 
-  inspect({ title, text, binding }) {
+  inspect({ title, customTitle, text, binding }) {
     const area = this.root.querySelector("#inspected-device");
     area.hidden = false;
     area.className = "device-note";
-    area.replaceChildren(node("strong", "", title), node("p", "", text));
+    const heading = node("strong", "", title);
+    heading.toggleAttribute("data-untranslated", customTitle);
+    area.replaceChildren(heading, node("p", "", text));
     this.inspectHistory = null;
     this.inspectedBinding = binding;
     if (binding) {
@@ -211,7 +212,8 @@ export class CockpitView {
     } else {
       box.replaceChildren(...entries.slice(0, 7).map((entry) => {
         const time = Date.parse(entry.time);
-        return this.note(entry.text, Number.isFinite(time) ? TIME.format(time) : "", entry.kind === "pressure" ? "warm" : "cool");
+        return this.note(entry.text, Number.isFinite(time) ? formatDate(time, { dateStyle: "short", timeStyle: "short" }) : "",
+          entry.kind === "pressure" ? "warm" : "cool");
       }));
     }
   }

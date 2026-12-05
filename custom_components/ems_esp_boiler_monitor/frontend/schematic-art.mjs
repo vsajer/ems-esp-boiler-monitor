@@ -1,6 +1,6 @@
 /** Original technical drawings for the gas-boiler schematic. */
 
-const OUTLINE = 'stroke="var(--plot-outline)" stroke-width="1.5"';
+const OUTLINE = 'stroke="var(--plot-outline)" stroke-width="1.15"';
 const METAL = 'fill="var(--plot-metal)" ' + OUTLINE;
 const SURFACE = 'fill="var(--plot-surface)" ' + OUTLINE;
 const CAVITY = 'fill="var(--plot-cavity)"';
@@ -117,8 +117,8 @@ const TANK_BODY = '<rect x="-36" y="-42" width="72" height="84" rx="19" ' + META
   + line("M-18 42v-11H6", COOL, 3)
   + line("M18 42h10v-72h-8", WARM, 3);
 const WATER_COIL = "M-35-19h49q7 0 7 5t-7 5h-31q-6 0-6 4t6 4h31q6 0 6 5t-6 5h-49";
-const WATER_HEATER = line(WATER_COIL, WARM, 5) + line(WATER_COIL, "#fff3d4", 1.4)
-  + line(WATER_COIL, "white", 2.4, 'class="water-coil-flow"');
+const WATER_HEATER = line(WATER_COIL, WARM, 3.6) + line(WATER_COIL, "#fff3d4", 1)
+  + line(WATER_COIL, "white", 1.5, 'class="water-coil-flow"');
 const ELECTRIC_HEATER = '<g class="electric-heater">'
   + line("M-29 22h8l6-8 7 13 7-13 7 13 7-13 7 8h9", GAS, 2.8)
   + '<circle cx="-29" cy="22" r="2.8" fill="' + GAS + '"/><circle cx="29" cy="22" r="2.8" fill="' + GAS + '"/></g>';
@@ -229,8 +229,8 @@ export function renderEquipment(group, type, glowing, depth, connected, meterDig
   const stubs = Object.entries(ports).flatMap(([side, [x, y, insideX, insideY]]) => {
     const shape = "M" + insideX + " " + insideY + "L" + x + " " + y;
     const pipe = connected.get(side);
-    const width = pipe?.width ?? 4;
-    return [line(shape, "var(--plot-outline)", Math.max(9, width + 3)), line(shape, pipe?.color || FLUE, width)];
+    const width = pipe?.width ?? 2.5;
+    return [line(shape, "var(--plot-outline)", width + 2.4), line(shape, pipe?.color || FLUE, width)];
   });
   group.innerHTML = stubs.join("") + FACE[type];
   if (meterDigits !== undefined) {

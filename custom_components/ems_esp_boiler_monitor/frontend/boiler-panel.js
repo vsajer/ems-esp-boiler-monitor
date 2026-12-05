@@ -2,6 +2,7 @@ import { SchemaView, isOn } from "./schema.mjs";
 import { DEMOS, demoReading, modeFor, OperationView, readingAt } from "./operation.mjs";
 import { CockpitView, dashboard, icon } from "./cockpit.mjs";
 import { consoleStyles } from "./design.mjs";
+import { currentLocale, formatNumber, LocalizedView } from "./localization.mjs";
 
 const GROUPS = [
   ["Provoz kotle", [
@@ -24,8 +25,7 @@ const GROUPS = [
   ]],
 ];
 
-const TITLE = "EMS‑ESP Přehled kotle";
-const NUMBER = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 2 });
+const TITLE = "Přehled topení";
 const DECIMAL = /^[+-]?\d+(?:\.\d+)?$/;
 const NOT_AVAILABLE = new Set(["unknown", "unavailable", ""]);
 
@@ -48,7 +48,7 @@ function labelValue(raw, kind, attributes) {
   if (kind === "text") return raw;
   const unit = attributes?.unit_of_measurement ?? kind;
   if (!DECIMAL.test(raw)) return "—";
-  return [NUMBER.format(Number(raw)), unit].filter(Boolean).join(" ");
+  return [formatNumber(Number(raw), { maximumFractionDigits: 2 }), unit].filter(Boolean).join(" ");
 }
 
 const TEMPLATE = `
@@ -110,7 +110,7 @@ const TEMPLATE = `
       </div>
     </header>
     <div class="overview-head">
-      <div><h1>Přehled kotle</h1><p id="subtitle"></p></div>
+      <div><h1>Přehled topení</h1><p id="subtitle" data-untranslated></p></div>
       <div class="overview-meta">
         <div class="status"><p id="status" role="status">Načítám entity kotle…</p></div>
         <button id="refresh" class="control" type="button">Načíst entity</button>
@@ -142,6 +142,7 @@ class EmsEspBoilerPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" }).innerHTML = TEMPLATE;
+    this._translations = new LocalizedView(this.shadowRoot);
     this._ids = {};
     this._rows = new Map();
     this._historyRequest = 0;
@@ -238,6 +239,7 @@ class EmsEspBoilerPanel extends HTMLElement {
   }
 
   connectedCallback() {
+    this._translations.connect();
     this._applyTheme();
     this._get("#subtitle").textContent = this._modelOverride || this._model;
     if (this._hass) {
@@ -248,6 +250,7 @@ class EmsEspBoilerPanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._translations.disconnect();
     this._request++;
     this._historyRequest++;
     this._layoutRequest++;
@@ -260,6 +263,7 @@ class EmsEspBoilerPanel extends HTMLElement {
   set hass(hass) {
     const previousConnection = this._hass?.connection;
     this._hass = hass;
+    this._translations.setLanguage(hass?.locale?.language || hass?.language);
     this._applyTheme();
     if (this.isConnected && hass && (!previousConnection || previousConnection !== hass.connection)) {
       this._scan();
@@ -497,7 +501,7 @@ class EmsEspBoilerPanel extends HTMLElement {
       available: available > 0, replay: Boolean(this._operation?.replayData), demo: Boolean(this._demo),
       canOpen: (field) => !this._demo && Boolean(this._entityId(field)),
     });
-    if (this._demo) this._get("#demo-clock").textContent = new Date(this._demoNow()).toLocaleTimeString("cs-CZ", {
+    if (this._demo) this._get("#demo-clock").textContent = new Date(this._demoNow()).toLocaleTimeString(currentLocale(), {
       hour: "2-digit", minute: "2-digit",
     });
     if (this._view !== "operation" && !this._diagram.dragging) {
@@ -590,7 +594,7 @@ class EmsEspBoilerPanel extends HTMLElement {
       target.textContent = "V tomto čase chybí hodnota.";
       return;
     }
-    const date = new Date(time).toLocaleString("cs-CZ");
+    const date = new Date(time).toLocaleString(currentLocale());
     target.textContent = date + " · " + labelValue(String(point.value), data.kind, data.attributes);
   }
 
@@ -657,6 +661,7 @@ class EmsEspBoilerSchemaCard extends HTMLElement {
       <p class="mini-values" role="status">Načítám schéma…</p>
     </main></ha-card>`;
     this._heading = root.querySelector("strong");
+    this._translations = new LocalizedView(root);
     this._main = root.querySelector("main");
     this._summary = root.querySelector("p");
     this._host = root.querySelector("#mini-diagram");
@@ -670,6 +675,7 @@ class EmsEspBoilerSchemaCard extends HTMLElement {
   }
 
   setConfig(config) {
+    this._heading.toggleAttribute("data-untranslated", config.title !== undefined);
     this._heading.textContent = config.title ?? "Schéma kotle";
     this._heading.hidden = !this._heading.textContent;
   }
@@ -680,14 +686,21 @@ class EmsEspBoilerSchemaCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    this._translations.setLanguage(hass?.locale?.language || hass?.language);
     this._main.dataset.skin = hass.themes?.darkMode ? "dark" : "light";
     this._connect();
     this._update();
   }
 
-  connectedCallback() { this._connect(); }
+  connectedCallback() {
+    this._translations.connect();
+    this._connect();
+  }
 
-  disconnectedCallback() { this._disconnect(); }
+  disconnectedCallback() {
+    this._translations.disconnect();
+    this._disconnect();
+  }
 
   _disconnect() {
     const session = this._session;
@@ -770,7 +783,7 @@ if (!customElements.get("ems-esp-boiler-schema-card")) {
   customElements.define("ems-esp-boiler-schema-card", EmsEspBoilerSchemaCard);
   (window.customCards ??= []).push({
     type: "ems-esp-boiler-schema-card",
-    name: "EMS-ESP Schéma kotle",
+    name: "EMS-ESP Schéma topení",
     description: "Kompaktní živé hydraulické schéma z editoru.",
   });
 }

@@ -1,0 +1,36 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Prehľad kúrenia",
+        "description": "Zadaj názov zdroja tepla a základ témy z nastavení brány EMS-ESP.",
+        "data": {
+          "boiler_model": "Model zdroja tepla",
+          "mqtt_base": "Základ témy MQTT"
+        },
+        "data_description": {
+          "boiler_model": "Názov zobrazovaný v prehľade.",
+          "mqtt_base": "Pre formát Single instance, short name ponechaj ems-esp. Pri viacerých inštanciách zadaj základ témy vybranej brány."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Prehľad kúrenia už je nastavený."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Nastavenia prehľadu kúrenia",
+        "data": {
+          "boiler_model": "Model zdroja tepla",
+          "mqtt_base": "Základ témy MQTT"
+        },
+        "data_description": {
+          "boiler_model": "Názov zobrazovaný v prehľade.",
+          "mqtt_base": "Pre formát Single instance, short name ponechaj ems-esp. Pri viacerých inštanciách zadaj základ témy vybranej brány."
+        }
+      }
+    }
+  }
+}

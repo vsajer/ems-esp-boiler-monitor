@@ -2,29 +2,33 @@
   "config": {
     "step": {
       "user": {
-        "title": "EMS-ESP Přehled kotle",
-        "description": "Vyber název pro svůj kotel a nastav základ tématu, který vidíš v nastavení brány EMS-ESP.",
+        "title": "Heating Overview",
+        "description": "Enter a name for your heat source and the base topic from the EMS-ESP gateway settings.",
         "data": {
-          "boiler_model": "Model kotle",
-          "mqtt_base": "Základ tématu MQTT"
+          "boiler_model": "Heat source model",
+          "mqtt_base": "MQTT base topic"
         },
         "data_description": {
-          "boiler_model": "Název zobrazovaný v přehledu.",
-          "mqtt_base": "Pro formát Single instance, short name ponech ems-esp. U více instancí zadej základ tématu vybrané brány."
+          "boiler_model": "Name shown in the overview.",
+          "mqtt_base": "Keep ems-esp for Single instance, short name. For multiple instances, enter the selected gateway’s base topic."
         }
       }
     },
     "abort": {
-      "single_instance_allowed": "Přehled kotle už je přidaný."
+      "single_instance_allowed": "Heating Overview is already configured."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Nastavení přehledu kotle",
+        "title": "Heating Overview settings",
         "data": {
-          "boiler_model": "Model kotle",
-          "mqtt_base": "Základ tématu MQTT"
+          "boiler_model": "Heat source model",
+          "mqtt_base": "MQTT base topic"
+        },
+        "data_description": {
+          "boiler_model": "Name shown in the overview.",
+          "mqtt_base": "Keep ems-esp for Single instance, short name. For multiple instances, enter the selected gateway’s base topic."
         }
       }
     }

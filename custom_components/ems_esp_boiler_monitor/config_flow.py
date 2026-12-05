@@ -5,7 +5,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
 
-from .const import CONF_MODEL, CONF_MQTT_BASE, DEFAULT_MODEL, DEFAULT_MQTT_BASE, DOMAIN, TITLE
+from .const import CONF_MODEL, CONF_MQTT_BASE, DEFAULT_MODEL, DEFAULT_MQTT_BASE, DOMAIN, panel_title
 
 
 def _fields(settings: dict[str, str]) -> vol.Schema:
@@ -31,7 +31,7 @@ class BoilerMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input: dict[str, str] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(title=TITLE, data=_settings(user_input))
+            return self.async_create_entry(title=panel_title(self.hass.config.language), data=_settings(user_input))
         return self.async_show_form(step_id="user", data_schema=_fields({}))
 
     @staticmethod
