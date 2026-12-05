@@ -12,9 +12,11 @@ NODE_TYPES = {
     "boiler", "radiator", "floor", "tank", "pump", "mixer", "tap", "cold",
     "filter", "expansion", "junction", "meter", "waterMeter", "gasMeter", "shutoff",
     "tankElectric", "tankHybrid", "label", "chimney",
+    "electricBoiler", "solidBoiler", "pelletBoiler", "heatPump", "heatPumpIndoor",
 }
-PIPE_TYPES = {"supply", "return", "hot", "cold", "gas", "flue"}
-PORTS = {"top", "right", "bottom", "left", "bottomLeft", "bottomRight", "gas", "flue"}
+PIPE_TYPES = {"supply", "return", "hot", "cold", "gas", "flue", "unitLink"}
+PORTS = {"top", "right", "bottom", "left", "bottomLeft", "bottomRight", "gas", "flue",
+         "supply", "return", "coilSupply", "hotWaterOut", "linkOne", "linkTwo"}
 IDENTIFIER = vol.Match(r"^[a-zA-Z0-9_-]{1,48}$")
 BINDING = re.compile(r"(?:[a-z][a-z0-9_]*\.[a-z0-9_]+|[a-zA-Z][a-zA-Z0-9]{0,40})\Z")
 SCHEMA_VERSION = 1
@@ -42,8 +44,9 @@ NODE = {
     vol.Required("y"): _bounded(524),
     vol.Optional("rotation", default=0): vol.In({0, 90, 180, 270}),
     vol.Optional("mirror", default=False): bool,
-    vol.Optional("size", default=100): _bounded(160, 60),
+    vol.Optional("size", default=100): _bounded(220, 60),
     vol.Optional("binding", default=""): _binding,
+    vol.Optional("runBinding", default=""): _binding,
     vol.Optional("electricActive", default=""): _binding,
     vol.Optional("electricPower", default=""): _binding,
     vol.Optional("electricToday", default=""): _binding,
@@ -57,6 +60,7 @@ PIPE = {
     vol.Required("out"): vol.In(PORTS),
     vol.Required("in"): vol.In(PORTS),
     vol.Required("type"): vol.In(PIPE_TYPES),
+    vol.Optional("width", default=6): _bounded(14, 3),
     vol.Optional("active", default=""): _binding,
     vol.Optional("temperature", default=""): _binding,
     vol.Optional("points", default=list): vol.All(

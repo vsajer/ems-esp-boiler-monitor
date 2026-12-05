@@ -24,7 +24,7 @@ Panel načítá dostupné hodnoty živě. Kliknutím na číselný nebo stavový
 
 - **Přehled** spojuje klíčové hodnoty, tok tepla a animované schéma. Vedle jsou vysvětlení provozu a události. Klepnutím na prvek se otevře jeho popis a historie příslušné hodnoty. Vzhled přebírá téma Home Assistantu a jde přepnout. Schéma lze přiblížit a přepnout mezi plochým a plastickým zobrazením.
 - **Schéma → Upravit schéma** otevře editor pro správce. Přidej kotel, radiátor, zásobník nebo jiné prvky. Přesuň je po mřížce nebo je zarovnej pomocí vodicích čar. Po volbě druhu potrubí klikni na výchozí a cílový port. Vybraná trasa nabízí tažné úchyty rovných úseků, ohybů a nastavení barev i animace. U prvků lze přesunout štítek s hodnotou, otáčet je a zrcadlit.
-- **Průvodce** nabídne sestavu s průtokovým ohřevem, samotným vytápěním, zásobníkem nebo podlahovým okruhem. Sestavy obsahují kouřovod a připojovací hrdla. V sestavě se zásobníkem je zakreslená i topná spirála.
+- **Průvodce** nabídne sestavu s průtokovým ohřevem, samotným vytápěním, zásobníkem nebo podlahovým okruhem. Sestavy obsahují připojovací hrdla a zakreslený odvod spalin uvnitř plynového kotle. V sestavě se zásobníkem je zakreslená i topná spirála.
 - Řez kotlem ukazuje hořák, výměník a vnitřní potrubí. Výkon hořáku se zobrazuje jako modulace v procentech. Teplota kotle a spalin se zobrazí podle dostupnosti příslušných entit EMS‑ESP (`boiltemp` a `exhausttemp`). Schéma je orientační přehled pro sledování instalace.
 - **Uložit na server** uloží rozložení v Home Assistantu. Editor umožňuje vrátit změny, obnovit posledních deset předchozích uložených rozložení a přenést nastavení pomocí souboru JSON.
 - **Provoz a údržba** umí vysvětlit aktuální režim, přehrát zaznamenaných 6 hodin až 3 dny, ukázat pozorovanou topnou křivku a hlídat termíny údržby. Simulace má ukázkové scénáře pro zimu, přechodné období, teplou vodu a výpadek brány.
@@ -73,8 +73,18 @@ Kartu můžeš přidat do více pohledů nebo dashboardů. Ukazuje uložené sch
 
 - V editoru vyber trubku. Čtvercový úchyt posouvá rovný úsek, kulatý úchyt mění ohyb. Volbou **Obnovit automatickou trasu** se smažou ručně vložené ohyby. Připojená hrdla mají barvu trubky.
 - Nabídka **Přidat prvek** obsahuje vodoměr, plynoměr a uzávěr. U měřidel přiřaď senzor s počítadlem nebo průtokem. Plynoměr v nákresu může převzít senzor z provozního přehledu. Uzávěr s přiřazenou entitou zobrazuje stav. Radiátor má horní i dolní hrdlo vlevo i vpravo.
-- U vybraného prvku změň položku **Velikost prvku** v rozmezí 60 až 160 %. Hrdla se pohybují spolu s prvkem.
+- U vybraného prvku změň položku **Velikost prvku** v rozmezí 60 až 220 %. Hrdla se pohybují spolu s prvkem.
 - Zásobník může mít teplovodní spirálu, elektrickou spirálu nebo obě. Pro elektrický ohřev přiřaď zvlášť stav topení, okamžitý příkon a denní čítač energie. Příkon se zobrazuje ve W a dnešní spotřeba v kWh. Pro dnešní spotřebu vyber entitu, která se vynuluje na začátku dne.
+
+### Rozložení editoru a nové zdroje tepla
+
+Nastavení vybraného prvku a přiblížení jsou nad plátnem. Ve výchozím měřítku se schéma vejde na šířku panelu. Při zvětšení se posouvá přímo v plátně. Mřížku, průvodce a import najdeš pod **Nastavení editoru**.
+
+- Tloušťku potrubí nastavíš samostatně u každé trubky. Po výběru prvku můžeš jeho velikost nastavit až na 220 %.
+- Zdroje tepla zahrnují plynový a elektrický kotel, kotel na tuhá paliva, peletový kotel s podavačem a tepelné čerpadlo. V editoru mají spodní hrdla. U plynového kotle je odvod spalin zakreslený uvnitř. Venkovní a vnitřní jednotku tepelného čerpadla lze vkládat samostatně nebo společně s propojením.
+- Animace kotle a jednotek reaguje na přiřazený stav provozu. Plynový kotel ve výchozím stavu používá údaj hořáku z EMS‑ESP. U kombinovaného bojleru lze stav teplovodního a elektrického ohřevu nastavit zvlášť.
+- Bojlery mají přívod studené a výstup teplé vody zespodu. U teplovodní spirály jsou obě topná hrdla z boku. Vodoměr a plynoměr ukazují hodnotu senzoru přímo na číselníku.
+- Při otevření starého schématu se přesunutá hrdla přepojí automaticky. U těchto spojů se znovu vypočítá trasa. Samostatný kouřovod z výchozí sestavy se nahradí vnitřním zakreslením v kotli.
 
 ## Ověření při vývoji
 

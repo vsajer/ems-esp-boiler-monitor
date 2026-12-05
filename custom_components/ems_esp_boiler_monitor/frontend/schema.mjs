@@ -2,11 +2,16 @@ import { EQUIPMENT_PORTS, LEGACY_PORT_OFFSETS, renderEquipment } from "./schemat
 
 export const TYPES = {
   boiler: ["Plynový kotel", "♨", "supply", "Schematický řez s hořákem, výměníkem a vnitřními rozvody. Výkon je modulace hořáku v procentech."],
+  electricBoiler: ["Elektrický kotel", "ϟ", "", "Elektrický ohřev topné vody s výstupem a zpátečkou dole."],
+  solidBoiler: ["Kotel na tuhá paliva", "♨", "", "Spalovací komora na tuhá paliva s výstupem a zpátečkou topné vody dole."],
+  pelletBoiler: ["Peletový kotel s podavačem", "♨", "", "Zásobník pelet a podavač paliva se spodními hrdly topného okruhu."],
+  heatPump: ["TČ – venkovní jednotka", "◉", "", "Venkovní jednotka s ventilátorem a dvěma spodními hrdly pro propojení s vnitřní jednotkou."],
+  heatPumpIndoor: ["TČ – vnitřní jednotka", "◉", "", "Vnitřní jednotka s výměníkem, hrdly propojení a výstupem a zpátečkou topné vody dole."],
   radiator: ["Radiátor", "▥", "return", "Předává teplo z topné vody do místnosti."],
   floor: ["Podlahové topení", "≋", "return", "Topný okruh předává teplo velkou plochou podlahy."],
-  tank: ["Zásobník TUV", "▯", "waterTemperature", "Topná voda proudí spirálou a předává teplo vodě v zásobníku."],
-  tankElectric: ["Elektrický bojler", "▯", "waterTemperature", "Vodu v bojleru ohřívá elektrické topné těleso."],
-  tankHybrid: ["Kombinovaný bojler", "▯", "waterTemperature", "Bojler ohřívá vodu elektrickým tělesem nebo teplovodní spirálou."],
+  tank: ["Bojler – teplovodní", "▯", "waterTemperature", "Topná voda proudí spirálou a předává teplo vodě v bojleru."],
+  tankElectric: ["Bojler – elektrický", "▯", "waterTemperature", "Vodu v bojleru ohřívá elektrická spirála."],
+  tankHybrid: ["Bojler – kombinovaný", "▯", "waterTemperature", "Bojler ohřívá vodu elektrickou nebo teplovodní spirálou."],
   pump: ["Čerpadlo", "◉", "pump", "Zajišťuje oběh v připojeném okruhu."],
   mixer: ["Směšovací ventil", "⋈", "", "Míchá vodu z výstupu a zpátečky."],
   tap: ["Odběr teplé vody", "◈", "waterFlow", "Průtok vyjadřuje odběr vody, pokud ho měří kotel."],
@@ -28,26 +33,34 @@ const PIPE = {
   cold: ["Studená voda", "#597fa3", "hotWater", ""],
   gas: ["Plyn", "#d9b056", "burner", ""],
   flue: ["Odvod spalin", "#9aaab7", "burner", ""],
+  unitLink: ["Propojení jednotek TČ", "#a68bdc", "", ""],
 };
 const PORTS = { top: "Nahoře", right: "Vpravo", bottom: "Dole", left: "Vlevo",
-  bottomLeft: "Dole vlevo", bottomRight: "Dole vpravo", gas: "Přívod plynu", flue: "Odvod spalin" };
+  bottomLeft: "Dole vlevo", bottomRight: "Dole vpravo", gas: "Přívod plynu", flue: "Odvod spalin",
+  supply: "Výstup topení", return: "Zpátečka topení", coilSupply: "Vstup spirály", hotWaterOut: "Výstup teplé vody",
+  linkOne: "Propojení jednotek 1", linkTwo: "Propojení jednotek 2" };
 const WIDTH = 1000;
 const HEIGHT = 600;
 const NODE_W = 126;
 const NODE_H = 76;
+const MIN_SIZE = 60;
+const MAX_SIZE = 220;
 const LIVE_FIELD = { boiler: "burner", chimney: "burner", radiator: "heating", floor: "heating",
   pump: "pump", tap: "hotWater" };
 const BOILER_DETAILS = [
+  ["exhaustTemperature", "Spaliny", -54, PIPE.flue[1]],
   ["return", "Zpátečka", -6, PIPE.return[1]], ["boilerTemperature", "Kotel", 18, PIPE.supply[1]],
   ["modulation", "Hořák", 42, PIPE.gas[1]],
 ];
 const TANK_VARIANTS = { tank: "Teplovodní spirála", tankElectric: "Elektrická spirála",
   tankHybrid: "Teplovodní i elektrická spirála" };
+const HEAT_SOURCES = new Set(["boiler", "electricBoiler", "solidBoiler", "pelletBoiler", "heatPump", "heatPumpIndoor"]);
 const ELECTRIC_FIELDS = [
   ["electricActive", "Stav elektrického ohřevu"],
   ["electricPower", "Příkon elektrické spirály (W)"],
   ["electricToday", "Energie dnes (denní čítač)"],
 ];
+const LEGACY_TANK_LABELS = { tank: "Zásobník TUV", tankElectric: "Elektrický bojler", tankHybrid: "Kombinovaný bojler" };
 const COPY = (obj) => JSON.parse(JSON.stringify(obj));
 const uid = () => Math.random().toString(36).slice(2, 12);
 const proper = (collection, name) => Object.hasOwn(collection, name);
@@ -60,6 +73,18 @@ function pipe(from, to, type, out = "right", input = "left", points = []) {
   return { id: uid(), from, to, type, out, in: input, active: PIPE[type][2], temperature: PIPE[type][3], points };
 }
 
+export function addHeatPumpPair(layout) {
+  if (layout.nodes.length > 62 || layout.pipes.length > 126) return null;
+  const outdoor = node(uid(), "heatPump", 250, 355);
+  const indoor = node(uid(), "heatPumpIndoor", 530, 355);
+  layout.nodes.push(outdoor, indoor);
+  for (const [side, y] of [["linkOne", 510], ["linkTwo", 475]]) {
+    layout.pipes.push(pipe(outdoor.id, indoor.id, "unitLink", side, side,
+      [[drawingPort(outdoor, side)[0], y], [drawingPort(indoor, side)[0], y]]));
+  }
+  return indoor.id;
+}
+
 function portChoices(item, existing) {
   const choices = Object.fromEntries(Object.entries(EQUIPMENT_PORTS[item.type] || {})
     .map(([side, spec]) => [side, spec[4]]));
@@ -67,16 +92,46 @@ function portChoices(item, existing) {
   return choices;
 }
 
+export function updateLayoutPorts(layout) {
+  const updated = COPY(layout);
+  const nodes = new Map(updated.nodes.map((item) => [item.id, item]));
+  const chimney = nodes.get("flue");
+  if (chimney?.type === "chimney" && chimney.label === "Kouřovod" && chimney.x === 116 && chimney.y === 77) {
+    const attached = updated.pipes.filter((edge) => edge.from === chimney.id || edge.to === chimney.id);
+    if (attached.length === 1 && attached[0].to === chimney.id && attached[0].type === "flue"
+      && nodes.get(attached[0].from)?.type === "boiler") {
+      updated.nodes = updated.nodes.filter((item) => item !== chimney);
+      updated.pipes = updated.pipes.filter((edge) => edge !== attached[0]);
+    }
+  }
+  const port = (item, side) => {
+    if (item?.type === "boiler") return { top: "supply", right: "return" }[side] ?? side;
+    if (proper(TANK_VARIANTS, item?.type)) return { right: "hotWaterOut", top: "coilSupply" }[side] ?? side;
+    return side;
+  };
+  for (const edge of updated.pipes) {
+    const out = port(nodes.get(edge.from), edge.out), input = port(nodes.get(edge.to), edge.in);
+    if (out === edge.out && input === edge.in) continue;
+    edge.out = out;
+    edge.in = input;
+    edge.points = [];
+  }
+  for (const item of updated.nodes) {
+    if (proper(TANK_VARIANTS, item.type) && item.label === LEGACY_TANK_LABELS[item.type]) item.label = TYPES[item.type][0];
+  }
+  return updated;
+}
+
 export function layoutPreset(mode = "flow") {
   const layout = { version: 1, nodes: [], pipes: [], grid: 20, snap: true, objectSnap: true,
     gridVisible: true, depth: false, building: false, tasks: [], gasMeter: "", gasPrice: 0, room: "",
     lowPressure: 0, highPressure: 0 };
-  layout.nodes = [node("boiler", "boiler", 160, 290), node("flue", "chimney", 116, 77),
+  layout.nodes = [node("boiler", "boiler", 160, 268),
     node("pump", "pump", 420, 120), node("filter", "filter", 420, 290),
     node("heat", mode === "floor" ? "floor" : "radiator", 720, 185)];
-  layout.pipes = [pipe("boiler", "pump", "supply", "top", "left", [[194, 158]]),
+  layout.pipes = [pipe("boiler", "pump", "supply", "supply", "left", [[179, 381], [38, 381], [38, 158]]),
     pipe("pump", "heat", "supply"), pipe("heat", "filter", "return", "bottom", "right", [[783, 328]]),
-    pipe("filter", "boiler", "return", "left", "right"), pipe("boiler", "flue", "flue", "flue", "bottom")];
+    pipe("filter", "boiler", "return", "left", "return", [[345, 328], [345, 414], [267, 414]])];
   if (mode === "floor") {
     layout.nodes.push(node("mixer", "mixer", 585, 120));
     layout.pipes.splice(1, 1, pipe("pump", "mixer", "supply"), pipe("mixer", "heat", "supply"));
@@ -84,16 +139,16 @@ export function layoutPreset(mode = "flow") {
   if (mode === "flow" || proper(TANK_VARIANTS, mode)) {
     layout.nodes.push(node("cold", "cold", 160, 465), node("water", "tap", 720, 435));
     if (mode === "flow") {
-      layout.pipes.push(pipe("cold", "boiler", "cold", "top", "bottomLeft", [[223, 420], [194, 420]]),
-        pipe("boiler", "water", "hot", "bottomRight", "left", [[250, 469]]));
+      layout.pipes.push(pipe("cold", "boiler", "cold", "top", "bottomLeft", [[223, 435], [201, 435]]),
+        pipe("boiler", "water", "hot", "bottomRight", "left", [[245, 469]]));
     } else {
       layout.nodes.push(node("tank", mode, 420, 430));
       if (mode !== "tankElectric") {
-        layout.pipes.push(pipe("boiler", "tank", "supply", "bottomLeft", "top", [[194, 395], [463, 395]]),
-          pipe("tank", "boiler", "return", "left", "bottomRight", [[370, 477], [370, 415], [250, 415]]));
+        layout.pipes.push(pipe("boiler", "tank", "supply", "bottomLeft", "coilSupply", [[201, 396], [315, 396], [315, 449]]),
+          pipe("tank", "boiler", "return", "left", "bottomRight", [[365, 477], [365, 431], [245, 431]]));
       }
       layout.pipes.push(pipe("cold", "tank", "cold", "right", "bottomLeft", [[324, 503], [324, 556], [465, 556]]),
-        pipe("tank", "water", "hot"));
+        pipe("tank", "water", "hot", "hotWaterOut", "left", [[501, 540], [650, 540], [650, 469]]));
     }
   }
   return layout;
@@ -180,6 +235,20 @@ function transformOffset(item, [x, y]) {
   if (item.mirror) x = -x;
   for (let steps = (item.rotation || 0) / 90; steps > 0; steps--) [x, y] = [-y, x];
   return [x, y];
+}
+
+function resizeNode(item, size) {
+  item.size = size;
+  const scale = scaleOf(item);
+  const offsets = Object.values(EQUIPMENT_PORTS[item.type] || {});
+  const corners = [[-57, -47], [-57, 47], [57, -47], [57, 47], ...offsets]
+    .map((offset) => transformOffset(item, offset));
+  for (const [axis, key, extent, board] of [[0, "x", NODE_W, WIDTH], [1, "y", NODE_H, HEIGHT]]) {
+    const min = Math.max(0, Math.ceil(8 - Math.min(...corners.map((point) => point[axis])) * scale - extent / 2));
+    const max = Math.min(board - extent,
+      Math.floor(board - 8 - Math.max(...corners.map((point) => point[axis])) * scale - extent / 2));
+    item[key] = Math.max(min, Math.min(max, item[key]));
+  }
 }
 
 function facing(item, side) {
@@ -280,9 +349,13 @@ export const numberOf = (reading) => {
   const n = Number(reading.state);
   return Number.isFinite(n) ? n : null;
 };
-const electricTank = (item) => item.type === "tankElectric" || item.type === "tankHybrid";
+const electricHeating = (item) => ["tankElectric", "tankHybrid", "electricBoiler"].includes(item.type);
+const waterHeating = (item) => ["tank", "tankHybrid"].includes(item.type);
+const sourceRunning = (reading) => isOn(reading) || ["heating", "running"].includes(reading?.state)
+  || reading?.attributes?.hvac_action === "heating";
 const closedValve = (reading) => ["closed", "off", "false", "0"].includes(reading?.state);
 const electricityNumber = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 2 });
+const meterNumber = new Intl.NumberFormat("cs-CZ", { useGrouping: false, maximumFractionDigits: 3 });
 
 export function electricReading(reading, unit) {
   const value = numberOf(reading);
@@ -294,16 +367,27 @@ export function electricReading(reading, unit) {
   return "—";
 }
 
-const STYLES = '.schema-tools,.schema-fields{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:10px 0}'
-  + '.schema-tools label,.schema-fields label{display:grid;gap:4px;max-width:100%;font-size:.85em}'
-  + '.schema-tools select,.schema-fields select,.schema-fields input{max-width:100%;min-height:32px}'
-  + '.schema-viewer{position:relative;min-width:0}'
-  + '.schema-scroll{overflow:auto;background:var(--plot-bg,#11222a);border:1px solid var(--divider-color,#d6dde0);border-radius:12px}'
-  + '.schema-drawing{display:block;width:var(--diagram-size,100%);height:auto;color:var(--plot-ink,#e8f4f4)}'
-  + '.schema-drawing.editing{min-width:640px;touch-action:pan-x pan-y}'
+const STYLES = '.schema-tools,.schema-fields,.schema-settings-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;min-inline-size:0}'
+  + '.schema-tools,.schema-fields{margin:8px 0}'
+  + '.schema-fields:empty{display:none}'
+  + '.schema-tools label,.schema-fields label{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;'
+  + 'flex:0 1 12rem;min-inline-size:0;max-inline-size:100%;font-size:.85em;overflow-wrap:anywhere}'
+  + '.schema-tools select,.schema-fields select,.schema-fields input{box-sizing:border-box;inline-size:100%;min-inline-size:0;min-block-size:32px}'
+  + '.schema-tools .control,.schema-fields .control,.schema-stage-tools .control{max-inline-size:100%;white-space:normal}'
+  + '.schema-settings{flex:1 0 100%;min-inline-size:0}'
+  + '.schema-settings summary{inline-size:fit-content;max-inline-size:100%;cursor:pointer;font-size:.83rem;padding:5px 0}'
+  + '.schema-settings-row{padding-block-start:6px}'
+  + '.schema-inspector-title{flex-basis:100%;min-inline-size:0;overflow-wrap:anywhere;font-size:.85rem}'
+  + '.schema-viewer{position:relative;min-inline-size:0;max-inline-size:100%}'
+  + '.schema-scroll{box-sizing:border-box;inline-size:100%;min-inline-size:0;overflow:auto;overscroll-behavior-inline:contain;'
+  + 'background:var(--plot-bg,#11222a);border:1px solid var(--divider-color,#d6dde0);border-radius:12px}'
+  + '.schema-drawing{display:block;inline-size:var(--diagram-size,100%);min-inline-size:0;max-inline-size:none;'
+  + 'block-size:auto;color:var(--plot-ink,#e8f4f4)}'
+  + '.schema-drawing.editing{touch-action:pan-x pan-y}'
   + '.schema-drawing text{fill:currentColor;font:650 15px system-ui;pointer-events:none}'
   + '.schema-drawing .sub{font:650 13px system-ui;paint-order:stroke;stroke:var(--plot-bg);stroke-width:4px;stroke-linejoin:round}'
   + '.schema-drawing .chip-text{font:700 12px system-ui;letter-spacing:.03em}'
+  + '.schema-drawing .meter-digits{font:700 9px ui-monospace,monospace;font-variant-numeric:tabular-nums}'
   + '.schema-drawing.compact .chip,.schema-drawing.compact .sub{display:none}'
   + '.schema-drawing.compact .node{cursor:default}'
   + '.schema-drawing .room-title{font:700 11px system-ui;letter-spacing:.16em;opacity:.65}'
@@ -314,7 +398,7 @@ const STYLES = '.schema-tools,.schema-fields{display:flex;flex-wrap:wrap;gap:8px
   + '.schema-drawing .port:focus,.schema-drawing .port:hover{stroke-width:4}'
   + '.schema-drawing .segment-grip,.schema-drawing .badge-grip{touch-action:none;cursor:grab}'
   + '.schema-drawing .segment-grip:hover,.schema-drawing .badge-grip:hover{stroke-width:3}'
-  + '.schema-drawing .edge-hit{fill:none;stroke:transparent;stroke-width:18;cursor:pointer}'
+  + '.schema-drawing .edge-hit{fill:none;stroke:transparent;cursor:pointer}'
   + '.schema-drawing .flow{stroke-dasharray:2 11;animation:ems-flow .72s linear infinite;pointer-events:none}'
   + '.device-flame,.equipment:not(.live) .device-led,.equipment:not(.live) .tap-droplet{opacity:.25}'
   + '.live .device-flame{opacity:1;animation:device-pulse 1.8s ease-in-out infinite}'
@@ -322,7 +406,9 @@ const STYLES = '.schema-tools,.schema-fields{display:flex;flex-wrap:wrap;gap:8px
   + '.flue-plume{opacity:.12}.live .flue-plume{opacity:.8;animation:device-pulse 2.5s ease-in-out infinite}'
   + '.live .radiator-fin{fill:var(--plot-warm)}.equipment.depth{filter:drop-shadow(5px 7px 4px #0005)}'
   + '.equipment.closed .valve-handle{transform:rotate(90deg);transform-origin:0 -25px}'
-  + '.electric-heater{opacity:.55}.live .electric-heater{opacity:1;animation:device-pulse 1.8s ease-in-out infinite}'
+  + '.electric-heater{opacity:.55}.electric-running .electric-heater{opacity:1;animation:device-pulse 1.8s ease-in-out infinite}'
+  + '.heat-source-flow,.water-coil-flow{opacity:0;stroke-dasharray:2 6}'
+  + '.live .heat-source-flow,.water-running .water-coil-flow{opacity:.9;animation:ems-flow .75s linear infinite}'
   + '.schema-stage-tools{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0;justify-content:end}'
   + '.schema-stage-tools .control{font-size:.78rem;padding:5px 8px;min-height:32px}'
   + '@keyframes ems-flow{to{stroke-dashoffset:-26}}@keyframes device-spin{to{transform:rotate(360deg)}}'
@@ -353,7 +439,11 @@ export class SchemaView {
     this.status = dom("p", { ariaLive: "polite" });
     const styles = dom("style", { textContent: STYLES });
     this.tools = dom("div", { className: "schema-tools" });
-    this.scroll = dom("div", { className: "schema-scroll" });
+    this.settings = dom("details", { className: "schema-settings" });
+    this.settingsRow = dom("div", { className: "schema-settings-row" });
+    this.settings.append(dom("summary", { textContent: "Nastavení editoru" }), this.settingsRow);
+    this.scroll = dom("div", { className: "schema-scroll", ariaLabel: "Plátno schématu" });
+    this.scroll.setAttribute("role", "region");
     this.board = svg("svg", { viewBox: "0 0 1000 600", class: "schema-drawing",
       "aria-label": "Hydraulické schéma plynového kotle" });
     this.board.addEventListener("pointermove", (event) => this.drag(event));
@@ -368,20 +458,23 @@ export class SchemaView {
     this.scroll.append(this.board);
     this.detail = dom("div", { className: "schema-fields" });
     this.stage = dom("div", { className: "schema-viewer" });
-    const stageTools = dom("div", { className: "schema-stage-tools" });
+    this.stageTools = dom("div", { className: "schema-stage-tools" });
     this.zoomStatus = dom("span", { textContent: "100%", ariaLive: "polite" });
     this.styleButton = this.button("2.5D", () => {
       this.appearance = !(this.appearance ?? this.layout.depth);
       this.draw();
     });
     this.styleButton.title = "Přepnout náhled mezi plochým a plastickým stylem";
-    stageTools.append(this.styleButton, this.button("−", () => this.setZoom(this.zoom - .2)),
-      this.zoomStatus, this.button("+", () => this.setZoom(this.zoom + .2)),
+    const zoomOut = this.button("−", () => this.setZoom(this.zoom - .2));
+    zoomOut.setAttribute("aria-label", "Oddálit schéma");
+    const zoomIn = this.button("+", () => this.setZoom(this.zoom + .2));
+    zoomIn.setAttribute("aria-label", "Přiblížit schéma");
+    this.stageTools.append(this.styleButton, zoomOut, this.zoomStatus, zoomIn,
       this.button("Přizpůsobit", () => this.setZoom(1)));
-    this.stage.append(this.scroll, stageTools, this.detail);
+    this.stage.append(this.scroll, this.stageTools, this.detail);
     this.host.append(styles, this.tools, this.status, this.stage);
     if (compact) {
-      stageTools.hidden = true;
+      this.stageTools.hidden = true;
       this.detail.hidden = true;
       this.setViewer(true);
     } else {
@@ -390,6 +483,10 @@ export class SchemaView {
   }
 
   setViewer(viewer) {
+    if (this.viewer !== viewer) {
+      if (viewer) this.stage.append(this.scroll, this.stageTools, this.detail);
+      else this.stage.append(this.detail, this.stageTools, this.scroll);
+    }
     this.viewer = viewer;
     this.host.classList.toggle("overview-diagram", viewer);
     this.tools.hidden = viewer;
@@ -405,11 +502,13 @@ export class SchemaView {
     this.zoom = Math.max(1, Math.min(2.6, value));
     this.board.style.setProperty("--diagram-size", Math.round(this.zoom * 100) + "%");
     this.zoomStatus.textContent = Math.round(this.zoom * 100) + "%";
+    if (this.zoom > 1) this.scroll.tabIndex = 0;
+    else this.scroll.removeAttribute("tabindex");
     if (this.zoom === 1) this.scroll.scrollTo(0, 0);
   }
 
   init(data) {
-    this.layout = data.layout || layoutPreset();
+    this.layout = data.layout ? updateLayoutPorts(data.layout) : layoutPreset();
     this.backups = data.backups || [];
     this.undo = [];
     this.redo = [];
@@ -485,6 +584,7 @@ export class SchemaView {
 
   renderTools() {
     this.tools.replaceChildren();
+    this.settingsRow.replaceChildren();
     if (!this.canEdit() || this.viewer) {
       this.edit = false;
       this.tool = null;
@@ -497,11 +597,21 @@ export class SchemaView {
     }), this.button("Export JSON", () => this.export()),
     this.button("Uložit na server", () => this.onSave()));
     if (!this.edit) return;
-    const labels = Object.fromEntries(Object.entries(TYPES).map(([key, spec]) =>
-      [key, key === "tank" ? "Zásobník TUV · teplovodní" : spec[0]]));
+    const labels = Object.fromEntries(Object.entries(TYPES).filter(([key]) => key !== "chimney")
+      .map(([key, spec]) => [key, spec[0]]));
     this.tools.append(
-      this.select("Přidat prvek", { "": "Vyber prvek…", ...labels }, "", (type) => {
+      this.select("Přidat prvek", { "": "Vyber prvek…", ...labels,
+        heatPumpPair: "Tepelné čerpadlo – obě jednotky" }, "", (type) => {
         if (!type || this.layout.nodes.length >= 64) return;
+        if (type === "heatPumpPair") {
+          if (this.layout.nodes.length > 62 || this.layout.pipes.length > 126) {
+            this.status.textContent = "Pro obě jednotky a jejich propojení už v tomto schématu není místo.";
+            this.renderTools();
+            return;
+          }
+          this.change((layout) => { this.selected = addHeatPumpPair(layout); });
+          return;
+        }
         this.change((layout) => {
           const item = node(uid(), type, 200 + (layout.nodes.length % 6) * 55, 350);
           layout.nodes.push(item);
@@ -514,6 +624,11 @@ export class SchemaView {
         this.status.textContent = type ? "Klikni na tečku výchozího a cílového hrdla." : "";
         this.draw();
       }),
+      this.button("Zpět", () => this.moveHistory(this.undo, this.redo), !this.undo.length),
+      this.button("Znovu", () => this.moveHistory(this.redo, this.undo), !this.redo.length),
+      this.settings
+    );
+    this.settingsRow.append(
       this.select("Průvodce", { "": "Vyber sestavu…", flow: "Kombi kotel s průtokovým ohřevem",
         heat: "Kotel jen pro vytápění", tank: "Kotel s teplovodním zásobníkem",
         tankElectric: "Kotel a elektrický bojler", tankHybrid: "Kotel a kombinovaný bojler",
@@ -539,16 +654,14 @@ export class SchemaView {
         () => this.change((layout) => { layout.depth = !layout.depth; })),
       this.button(this.layout.building ? "Skrýt podlaží" : "Zobrazit podlaží",
         () => this.change((layout) => { layout.building = !layout.building; })),
-      this.button("Zpět", () => this.moveHistory(this.undo, this.redo), !this.undo.length),
-      this.button("Znovu", () => this.moveHistory(this.redo, this.undo), !this.redo.length),
       this.button("Import JSON", () => this.upload())
     );
     if (this.backups.length) {
       const versions = Object.fromEntries(this.backups.map((item, index) =>
         [index, new Date(item.date).toLocaleString("cs-CZ")]));
-      this.tools.append(this.select("Obnovit ze zálohy", { "": "Vyber datum…", ...versions }, "", (index) => {
+      this.settingsRow.append(this.select("Obnovit ze zálohy", { "": "Vyber datum…", ...versions }, "", (index) => {
         if (index === "") return;
-        this.change(() => { this.layout = COPY(this.backups[Number(index)].layout); });
+        this.change(() => { this.layout = updateLayoutPorts(this.backups[Number(index)].layout); });
       }));
     }
   }
@@ -588,20 +701,25 @@ export class SchemaView {
       const segments = pipeRoute(source, target, edge);
       const measurement = this.state(edge.temperature);
       const color = heatColor(measurement, edge.type, PIPE[edge.type][1]);
-      connected.get(source.id).set(edge.out, color);
-      connected.get(target.id).set(edge.in, color);
+      const width = (edge.width ?? 6) + (depth ? 1 : 0);
+      connected.get(source.id).set(edge.out, { color, width });
+      connected.get(target.id).set(edge.in, { color, width });
       const path = pathFor(segments);
       const g = svg("g", { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round", "data-pipe": edge.id });
-      const live = isOn(this.state(edge.active)) && ![source, target].some((item) =>
+      const active = edge.type === "unitLink" && !edge.active
+        ? [source, target].some((item) => sourceRunning(this.state(this.runBinding(item))))
+        : sourceRunning(this.state(edge.active));
+      const live = active && ![source, target].some((item) =>
         item.type === "shutoff" && closedValve(this.state(this.nodeBinding(item))));
-      g.append(svg("path", { d: path, stroke: "var(--plot-cavity)", opacity: ".92", "stroke-width": depth ? 13 : 10 }));
+      g.append(svg("path", { d: path, stroke: edge.id === this.selected ? "var(--plot-live)" : "var(--plot-cavity)",
+        opacity: ".92", "stroke-width": width + (depth ? 6 : 4) }));
       g.append(svg("path", { d: path, stroke: color, class: "pipe-color",
-        "stroke-width": edge.id === this.selected ? 9 : depth ? 7 : 6 }));
+        "stroke-width": width }));
       if (depth) g.append(svg("path", { d: path, stroke: "#fff", opacity: ".20", "stroke-width": 2,
         transform: "translate(0 -1.5)" }));
-      if (live) g.append(svg("path", { d: path, stroke: "#fff", opacity: ".85", class: "flow", "stroke-width": 2 }));
+      if (live) g.append(svg("path", { d: path, stroke: "#fff", opacity: ".85", class: "flow", "stroke-width": Math.min(3, width / 3) }));
       if (this.edit) {
-        const hit = svg("path", { d: path, class: "edge-hit" });
+        const hit = svg("path", { d: path, class: "edge-hit", "stroke-width": Math.max(18, width + 10) });
         hit.addEventListener("click", () => {
           if (this.selected === edge.id) return;
           this.selected = edge.id;
@@ -664,8 +782,8 @@ export class SchemaView {
 
   readingBindings() {
     return new Set([
-      ...this.layout.nodes.flatMap((item) => [this.nodeBinding(item), LIVE_FIELD[item.type],
-        ...(electricTank(item) ? ELECTRIC_FIELDS.map(([field]) => item[field]) : []),
+      ...this.layout.nodes.flatMap((item) => [this.nodeBinding(item), this.runBinding(item),
+        ...(electricHeating(item) ? ELECTRIC_FIELDS.map(([field]) => item[field]) : []),
         ...(item.type === "boiler" ? BOILER_DETAILS.map(([binding]) => binding) : [])]),
       ...this.layout.pipes.flatMap((item) => [item.active, item.temperature]),
     ]);
@@ -673,6 +791,10 @@ export class SchemaView {
 
   nodeBinding(item) {
     return item.binding || (item.type === "gasMeter" ? this.layout.gasMeter : "");
+  }
+
+  runBinding(item) {
+    return item.runBinding || (waterHeating(item) ? "hotWater" : LIVE_FIELD[item.type]);
   }
 
   chip(x, y, value, color = "var(--plot-outline)") {
@@ -696,11 +818,18 @@ export class SchemaView {
     const scale = scaleOf(item);
     const shape = svg("g", { transform: "translate(" + centerX + " " + centerY + ") rotate(" + (item.rotation || 0)
       + ") scale(" + (item.mirror ? -scale : scale) + " " + scale + ")" });
-    const electric = electricTank(item) ? this.state(item.electricActive) : undefined;
-    const electricState = isOn(electric) || electric?.state === "heating";
-    renderEquipment(shape, item.type, electricTank(item) ? electricState : isOn(this.state(LIVE_FIELD[item.type])), depth, connected);
+    const electric = electricHeating(item) ? this.state(item.electricActive) : undefined;
+    const electricState = sourceRunning(electric);
+    const running = sourceRunning(this.state(this.runBinding(item)));
     const binding = this.nodeBinding(item);
     const reading = binding ? this.state(binding) : undefined;
+    const meterValue = numberOf(reading);
+    const meterDigits = item.type === "gasMeter" || item.type === "waterMeter"
+      ? meterValue === null ? "—" : meterNumber.format(meterValue) : undefined;
+    renderEquipment(shape, item.type, electricState || running, depth, connected, meterDigits);
+    if (electricState) shape.classList.add("electric-running");
+    if (waterHeating(item) && running) shape.classList.add("water-running");
+    if (item.mirror && meterDigits !== undefined) shape.querySelector(".meter-digits")?.setAttribute("transform", "scale(-1 1)");
     if (item.type === "shutoff" && closedValve(reading)) {
       shape.classList.add("closed");
     }
@@ -711,14 +840,15 @@ export class SchemaView {
       width, height, fill: "transparent", rx: 8 });
     g.append(selection, shape);
     const isBoiler = item.type === "boiler";
+    const isHeatSource = HEAT_SOURCES.has(item.type);
     const isChimney = item.type === "chimney";
     const isTank = proper(TANK_VARIANTS, item.type);
     const sizeOffset = (scale - 1) * 55;
     const boilerBadgeX = centerX + (centerX >= 175 ? -1 : 1) * (114 + sizeOffset);
     const title = svg("text", { x: isBoiler ? boilerBadgeX : centerX + (isChimney ? 31 + sizeOffset : 0),
-      y: centerY + (isChimney ? -26 - sizeOffset : (isBoiler || isTank ? 74 : 53) + height / 2 - 41),
+      y: centerY + (isChimney ? -26 - sizeOffset : (isHeatSource || isTank ? 74 : 53) + height / 2 - 41),
       "text-anchor": isChimney ? "start" : "middle", class: "sub" });
-    title.textContent = item.label.length > 25 ? item.label.slice(0, 24) + "…" : item.label;
+    title.textContent = item.label.length > 32 ? item.label.slice(0, 31) + "…" : item.label;
     const value = reading ? (item.type === "shutoff"
       ? ["open", "on", "true", "1"].includes(reading.state) ? "Otevřeno"
         : closedValve(reading) ? "Zavřeno" : this.describe(reading, binding)
@@ -742,11 +872,12 @@ export class SchemaView {
         g.append(this.chip(boilerBadgeX, centerY + y, label + " " + this.describe(this.state(binding), binding), color));
       }
     }
-    if (electricTank(item)) {
+    if (electricHeating(item)) {
       const state = electricState ? "Topí" : ["off", "idle", "false", "0"].includes(electric?.state) ? "Netopí" : "Ohřev —";
       const power = electricReading(this.state(item.electricPower), "W");
       const today = electricReading(this.state(item.electricToday), "kWh");
-      const x = centerX + (centerX > 760 ? -1 : 1) * (112 + sizeOffset);
+      const gap = 112 + sizeOffset;
+      const x = centerX + (centerX + gap + 70 > WIDTH ? -gap : gap);
       g.append(this.chip(x, centerY + 9, state, electricState ? PIPE.gas[1] : undefined),
         this.chip(x, centerY + 33, "Příkon " + power),
         this.chip(x, centerY + 57, "Dnes " + today));
@@ -780,7 +911,7 @@ export class SchemaView {
       for (const side of connected.keys()) ports[side] ??= PORTS[side];
       for (const [side, name] of Object.entries(ports)) {
         const [x, y] = drawingPort(item, side);
-        const color = connected.get(side) || "var(--plot-muted)";
+        const color = connected.get(side)?.color || "var(--plot-muted)";
         if (!this.edit || !this.tool) {
           g.append(svg("circle", { cx: x, cy: y, r: 3.5, "data-port": side, fill: connected.has(side) ? color : "var(--plot-bg)",
             stroke: color, "stroke-width": 1.4, "pointer-events": "none" }));
@@ -839,11 +970,13 @@ export class SchemaView {
         return;
       }
       this.detail.append(
+        dom("strong", { className: "schema-inspector-title", textContent: item.label }),
         this.input("Popisek", item.label, (value) => this.change(() => { item.label = value.slice(0, 48); })),
         this.bindingInput("Veličina EMS-ESP nebo entity_id", item.binding, (value) => this.change(() => { item.binding = value; })),
         this.select("Velikost prvku", Object.fromEntries([...new Set([item.size ?? 100,
-          ...Array.from({ length: 21 }, (_, i) => 60 + i * 5)])].map((size) => [size, size + " %"])), item.size ?? 100,
-        (value) => this.change(() => { item.size = Number(value); })),
+          ...Array.from({ length: (MAX_SIZE - MIN_SIZE) / 5 + 1 }, (_, i) => MIN_SIZE + i * 5)])]
+          .map((size) => [size, size + " %"])), item.size ?? 100,
+        (value) => this.change(() => { resizeNode(item, Number(value)); })),
         this.button("Otočit o 90°", () => this.change(() => { item.rotation = (item.rotation + 90) % 360; })),
         this.button("Zrcadlit", () => this.change(() => { item.mirror = !item.mirror; })),
         this.button("Odstranit prvek", () => this.change((layout) => {
@@ -855,8 +988,8 @@ export class SchemaView {
       if (proper(TANK_VARIANTS, item.type)) {
         this.detail.append(this.select("Ohřev bojleru", TANK_VARIANTS, item.type, (type) => {
           if (type === "tankElectric" && this.layout.pipes.some((edge) =>
-            (edge.from === item.id && ["top", "left"].includes(edge.out))
-            || (edge.to === item.id && ["top", "left"].includes(edge.in)))) {
+            (edge.from === item.id && ["coilSupply", "left"].includes(edge.out))
+            || (edge.to === item.id && ["coilSupply", "left"].includes(edge.in)))) {
             this.status.textContent = "Před změnou na elektrický bojler odpoj potrubí teplovodní spirály.";
             this.renderDetail();
             return;
@@ -866,11 +999,15 @@ export class SchemaView {
             item.type = type;
           });
         }));
-        if (electricTank(item)) {
-          for (const [field, label] of ELECTRIC_FIELDS) {
-            this.detail.append(this.bindingInput(label, item[field] || "", (value) => this.change(() => { item[field] = value; })));
-          }
+      }
+      if (electricHeating(item)) {
+        for (const [field, label] of ELECTRIC_FIELDS) {
+          this.detail.append(this.bindingInput(label, item[field] || "", (value) => this.change(() => { item[field] = value; })));
         }
+      }
+      if ((HEAT_SOURCES.has(item.type) && item.type !== "electricBoiler") || waterHeating(item)) {
+        this.detail.append(this.bindingInput(waterHeating(item) ? "Stav teplovodního ohřevu" : "Stav provozu",
+          item.runBinding || "", (value) => this.change(() => { item.runBinding = value; })));
       }
       return;
     }
@@ -879,6 +1016,9 @@ export class SchemaView {
       const source = this.layout.nodes.find((entry) => entry.id === edge.from);
       const target = this.layout.nodes.find((entry) => entry.id === edge.to);
       this.detail.append(
+        dom("strong", { className: "schema-inspector-title", textContent: PIPE[edge.type][0] }),
+        this.select("Tloušťka trubky", Object.fromEntries(Array.from({ length: 12 }, (_, i) =>
+          [i + 3, String(i + 3)])), edge.width ?? 6, (value) => this.change(() => { edge.width = Number(value); })),
         this.select("Hrdlo zdroje", portChoices(source, edge.out), edge.out, (value) => this.change(() => { edge.out = value; })),
         this.select("Hrdlo cíle", portChoices(target, edge.in), edge.in, (value) => this.change(() => { edge.in = value; })),
         this.bindingInput("Podmínka animace", edge.active, (value) => this.change(() => { edge.active = value; })),
@@ -1014,7 +1154,7 @@ export class SchemaView {
         const layout = JSON.parse(await file.text());
         if (!isLayout(layout)) throw Error();
         this.change(() => {
-          this.layout = { ...layoutPreset(), ...layout,
+          this.layout = { ...layoutPreset(), ...updateLayoutPorts(layout),
             nodes: layout.nodes.map((item) => ({ rotation: 0, mirror: false, binding: "", ...item })),
             pipes: layout.pipes.map((item) => ({ active: "", temperature: "", ...item })),
           };
@@ -1039,8 +1179,8 @@ export function isLayout(data) {
       || !Number.isInteger(item.x) || item.x < 0 || item.x > WIDTH - NODE_W
       || !Number.isInteger(item.y) || item.y < 0 || item.y > HEIGHT - NODE_H
       || ![0, 90, 180, 270].includes(item.rotation ?? 0)
-      || (item.size !== undefined && (!Number.isInteger(item.size) || item.size < 60 || item.size > 160))
-      || ELECTRIC_FIELDS.some(([key]) => item[key] !== undefined && (typeof item[key] !== "string"
+      || (item.size !== undefined && (!Number.isInteger(item.size) || item.size < MIN_SIZE || item.size > MAX_SIZE))
+      || ["runBinding", ...ELECTRIC_FIELDS.map(([key]) => key)].some((key) => item[key] !== undefined && (typeof item[key] !== "string"
         || item[key].length > 100 || !/^(?:[a-z][a-z0-9_]*\.[a-z0-9_]+|[a-zA-Z][a-zA-Z0-9]{0,40})?$/.test(item[key])))) return false;
     nodes.add(item.id);
   }
@@ -1048,6 +1188,7 @@ export function isLayout(data) {
   for (const item of data.pipes) {
     if (!item || typeof item.id !== "string" || pipes.has(item.id) || !nodes.has(item.from) || !nodes.has(item.to)
       || item.from === item.to || !proper(PIPE, item.type) || !proper(PORTS, item.out) || !proper(PORTS, item.in)
+      || (item.width !== undefined && (!Number.isInteger(item.width) || item.width < 3 || item.width > 14))
       || !Array.isArray(item.points) || item.points.length > 12
       || item.points.some((p) => !Array.isArray(p) || p.length !== 2
         || !p.every(Number.isInteger) || p[0] < 0 || p[0] > WIDTH || p[1] < 0 || p[1] > HEIGHT)) return false;

@@ -106,7 +106,8 @@ export const consoleStyles = `
   .all-measurements summary { font-size:.9rem; font-weight:700; cursor:pointer; }
   .all-measurements .groups { margin-top:12px; }
   #view-schema { min-width:0; }
-  main.console .schema-tools { padding:10px; border-radius:11px; border:1px solid var(--divider-color); background:var(--top); }
+  main.console :is(.schema-tools,.schema-fields):not(:empty) { padding:10px; border-radius:11px;
+    border:1px solid var(--divider-color); background:var(--top); }
   .console .schema-stage-tools { align-items:center; color:var(--secondary-text-color); }
   .console .schema-stage-tools .control[aria-pressed=true] { color:var(--primary-color); }
   .console .schema-stage-tools span { min-width:37px; text-align:center; font-size:.76rem; }
@@ -134,6 +135,8 @@ export const consoleStyles = `
     .demo-bar label { font-size:.74rem; }
     .scene-card { padding:7px; }
     .scene-card .schema-drawing { min-width:0; }
+    .console :is(.schema-tools,.schema-fields) label { flex:1 1 9rem; }
+    .console .schema-stage-tools { justify-content:flex-start; }
   }
   @container(max-width:365px) {
     .console .topbar { gap:5px; padding:6px; }

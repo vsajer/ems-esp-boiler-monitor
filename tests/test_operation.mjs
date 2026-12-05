@@ -1,30 +1,64 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { demoReading, meterTotals, modeFor, readingAt } from "../custom_components/ems_esp_boiler_monitor/frontend/operation.mjs";
-import { alignNode, drawingPort, electricReading, isLayout, layoutPreset, orthogonalPoints, pipeRoute, shiftPipeSection } from "../custom_components/ems_esp_boiler_monitor/frontend/schema.mjs";
+import { addHeatPumpPair, alignNode, drawingPort, electricReading, isLayout, layoutPreset, orthogonalPoints, pipeRoute, shiftPipeSection, updateLayoutPorts } from "../custom_components/ems_esp_boiler_monitor/frontend/schema.mjs";
 
 test("each preset is valid and rotated ports follow the component", () => {
   for (const mode of ["flow", "tank", "tankElectric", "tankHybrid", "floor", "heat"]) {
     const layout = layoutPreset(mode);
     assert.ok(isLayout(layout), mode);
     const item = layout.nodes[0];
-    assert.deepEqual(drawingPort({ ...item, rotation: 90 }, "right"), [
-      item.x + 63,
-      item.y + 38 + 63,
+    assert.deepEqual(drawingPort({ ...item, rotation: 90 }, "return"), [
+      item.x + 63 - 54,
+      item.y + 38 + 44,
     ]);
   }
 });
 
-test("the chimney has a dedicated boiler connection and the tank separates the two water circuits", () => {
+test("boilers have bottom outlets and tank circuits enter from their respective sides", () => {
   const layout = layoutPreset("tank");
   const boiler = layout.nodes.find(({ id }) => id === "boiler");
   const tank = layout.nodes.find(({ id }) => id === "tank");
-  const flue = layout.pipes.find(({ type }) => type === "flue");
-  assert.deepEqual([flue.from, flue.out, flue.to, flue.in, flue.active], ["boiler", "flue", "flue", "bottom", "burner"]);
-  const chimney = layout.nodes.find(({ id }) => id === flue.to);
-  assert.equal(drawingPort(boiler, flue.out)[0], drawingPort(chimney, flue.in)[0]);
+  assert.ok(!layout.nodes.some(({ type }) => type === "chimney"));
+  for (const type of ["boiler", "electricBoiler", "solidBoiler", "pelletBoiler", "heatPumpIndoor"]) {
+    assert.equal(drawingPort({ ...boiler, type }, "supply")[1], drawingPort({ ...boiler, type }, "return")[1]);
+  }
+  assert.equal(drawingPort(tank, "coilSupply")[0], drawingPort(tank, "left")[0]);
+  assert.equal(drawingPort(tank, "hotWaterOut")[1], drawingPort(tank, "bottomLeft")[1]);
   const tankPorts = layout.pipes.flatMap((edge) => edge.to === tank.id ? [edge.in] : edge.from === tank.id ? [edge.out] : []);
   assert.equal(new Set(tankPorts.map((side) => drawingPort(tank, side).join(","))).size, 4);
+});
+
+test("a split heat pump adds two separate units with two valid connecting runs", () => {
+  const layout = layoutPreset();
+  const indoorId = addHeatPumpPair(layout);
+  const indoor = layout.nodes.find(({ id }) => id === indoorId);
+  const outdoor = layout.nodes.find(({ type }) => type === "heatPump");
+  assert.equal(indoor.type, "heatPumpIndoor");
+  assert.equal(drawingPort(outdoor, "linkOne")[1], drawingPort(outdoor, "linkTwo")[1]);
+  const lines = layout.pipes.filter(({ type }) => type === "unitLink");
+  assert.equal(lines.length, 2);
+  assert.ok(lines.every(({ from, to }) => from === outdoor.id && to === indoor.id));
+  assert.equal(new Set(lines.map(({ out }) => out)).size, 2);
+  assert.ok(isLayout(layout));
+});
+
+test("existing generated flues and obsolete ports migrate without modifying the input", () => {
+  const layout = layoutPreset("tank");
+  const tank = layout.nodes.find(({ id }) => id === "tank");
+  tank.label = "Zásobník TUV";
+  layout.nodes.push({ id: "flue", type: "chimney", label: "Kouřovod", x: 116, y: 77 });
+  layout.pipes.push({ id: "flue-run", type: "flue", from: "boiler", to: "flue", out: "flue", in: "bottom", points: [] });
+  layout.pipes[0].out = "top";
+  layout.pipes[0].width = 13;
+  const upgraded = updateLayoutPorts(layout);
+  assert.equal(upgraded.nodes.some(({ id }) => id === "flue"), false);
+  assert.equal(upgraded.pipes[0].out, "supply");
+  assert.equal(upgraded.pipes[0].width, 13);
+  assert.deepEqual(upgraded.pipes[0].points, []);
+  assert.equal(layout.pipes[0].out, "top");
+  assert.equal(upgraded.nodes.find(({ id }) => id === "tank").label, "Bojler – teplovodní");
+  assert.ok(isLayout(upgraded));
 });
 
 test("invalid inputs do not reach schema rendering", () => {
@@ -37,7 +71,7 @@ test("invalid inputs do not reach schema rendering", () => {
 });
 
 test("object snapping aligns nearby component edges and preserves distant axes", () => {
-  const { nodes: [boiler, , pump] } = layoutPreset();
+  const { nodes: [boiler, pump] } = layoutPreset();
   const result = alignNode(pump.x - 6, 510, boiler, [boiler, pump]);
   assert.deepEqual(result.points, [pump.x, 510]);
   assert.equal(result.guides[0], pump.x);
