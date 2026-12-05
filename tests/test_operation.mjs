@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { demoReading, meterTotals, modeFor, readingAt } from "../custom_components/ems_esp_boiler_monitor/frontend/operation.mjs";
-import { alignNode, drawingPort, isLayout, layoutPreset, shiftPipeSection } from "../custom_components/ems_esp_boiler_monitor/frontend/schema.mjs";
+import { alignNode, drawingPort, electricReading, isLayout, layoutPreset, orthogonalPoints, pipeRoute, shiftPipeSection } from "../custom_components/ems_esp_boiler_monitor/frontend/schema.mjs";
 
 test("each preset is valid and rotated ports follow the component", () => {
-  for (const mode of ["flow", "tank", "floor", "heat"]) {
+  for (const mode of ["flow", "tank", "tankElectric", "tankHybrid", "floor", "heat"]) {
     const layout = layoutPreset(mode);
     assert.ok(isLayout(layout), mode);
     const item = layout.nodes[0];
@@ -45,10 +45,41 @@ test("object snapping aligns nearby component edges and preserves distant axes",
 });
 
 test("dragging a segment stores integer bend points and locks the other axis", () => {
-  const points = shiftPipeSection([[12.5, 40], [12.5, 140], [60, 140]], 0, 27, 38, 20);
-  assert.deepEqual(points, [[33, 40], [33, 140], [13, 140]]);
+  const start = [13, 40], end = [60, 140];
+  const points = shiftPipeSection([start, [13, 140], end], 0, 27, 38, 20);
+  assert.deepEqual(points, [[13, 54], [33, 54], [33, 140]]);
+  const route = [start, ...points, end];
+  assert.deepEqual(shiftPipeSection(route, 2, -20, 0, 20), [[13, 140]]);
 });
 
+test("legacy redundant bends collapse and moving a middle run replaces its two corners", () => {
+  const start = [100, 100], end = [300, 240];
+  const route = orthogonalPoints([start, [180, 100], [150, 100], [150, 240], [150, 240], [185, 240], end]);
+  assert.deepEqual(route, [start, [150, 100], [150, 240], end]);
+  assert.deepEqual(shiftPipeSection(route, 1, 25, 30, 5), [[175, 100], [175, 240]]);
+});
+
+test("automatic routing respects a scaled radiator's port even when connecting from behind", () => {
+  const radiator = { type: "radiator", x: 400, y: 200, size: 150 };
+  const pump = { type: "pump", x: 100, y: 200 };
+  const choices = ["left", "right", "bottomLeft", "bottomRight"];
+  assert.equal(new Set(choices.map((side) => drawingPort(radiator, side).join(","))).size, 4);
+  const route = pipeRoute(radiator, pump, { out: "right", in: "left", points: [] });
+  assert.deepEqual(route[0], drawingPort(radiator, "right"));
+  assert.deepEqual(route.at(-1), drawingPort(pump, "left"));
+  assert.ok(route[1][0] > route[0][0]);
+  assert.ok(route.at(-2)[0] < route.at(-1)[0]);
+});
+
+test("electric-only tanks omit the hydronic circuit and electricity values keep their units", () => {
+  const coil = (mode) => layoutPreset(mode).pipes.filter(({ from, to }) =>
+    [from, to].includes("tank") && [from, to].includes("boiler"));
+  assert.equal(coil("tankElectric").length, 0);
+  assert.equal(coil("tankHybrid").length, 2);
+  assert.equal(electricReading({ state: "1.25", attributes: { unit_of_measurement: "kW" } }, "W").replace(/\s/g, ""), "1250W");
+  assert.equal(electricReading({ state: "450", attributes: { unit_of_measurement: "Wh" } }, "kWh"), "0,45 kWh");
+  assert.equal(electricReading({ state: "unavailable" }, "kWh"), "—");
+});
 test("a gas meter reset is excluded from metered deltas", () => {
   const points = [100, 103, 1, 4, "unavailable", 7, 9]
     .map((state, index) => ({ state: String(state), time: index * 100 }));

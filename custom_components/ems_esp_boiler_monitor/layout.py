@@ -10,7 +10,8 @@ import voluptuous as vol
 
 NODE_TYPES = {
     "boiler", "radiator", "floor", "tank", "pump", "mixer", "tap", "cold",
-    "filter", "expansion", "junction", "meter", "label", "chimney",
+    "filter", "expansion", "junction", "meter", "waterMeter", "gasMeter", "shutoff",
+    "tankElectric", "tankHybrid", "label", "chimney",
 }
 PIPE_TYPES = {"supply", "return", "hot", "cold", "gas", "flue"}
 PORTS = {"top", "right", "bottom", "left", "bottomLeft", "bottomRight", "gas", "flue"}
@@ -41,7 +42,11 @@ NODE = {
     vol.Required("y"): _bounded(524),
     vol.Optional("rotation", default=0): vol.In({0, 90, 180, 270}),
     vol.Optional("mirror", default=False): bool,
+    vol.Optional("size", default=100): _bounded(160, 60),
     vol.Optional("binding", default=""): _binding,
+    vol.Optional("electricActive", default=""): _binding,
+    vol.Optional("electricPower", default=""): _binding,
+    vol.Optional("electricToday", default=""): _binding,
     vol.Optional("badgeX", default=0): _bounded(150, -150),
     vol.Optional("badgeY", default=0): _bounded(150, -150),
 }

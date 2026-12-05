@@ -69,6 +69,13 @@ title: Schéma kotle
 
 Kartu můžeš přidat do více pohledů nebo dashboardů. Ukazuje uložené schéma a živé hodnoty výstupu, zpátečky a modulace hořáku. Změny uložené ze stránky **Schéma** se promítnou do zobrazených karet. Položka `title` je volitelná a prázdný řetězec titulek skryje.
 
+### Potrubí, armatury a bojler
+
+- V editoru vyber trubku. Čtvercový úchyt posouvá rovný úsek, kulatý úchyt mění ohyb. Volbou **Obnovit automatickou trasu** se smažou ručně vložené ohyby. Připojená hrdla mají barvu trubky.
+- Nabídka **Přidat prvek** obsahuje vodoměr, plynoměr a uzávěr. U měřidel přiřaď senzor s počítadlem nebo průtokem. Plynoměr v nákresu může převzít senzor z provozního přehledu. Uzávěr s přiřazenou entitou zobrazuje stav. Radiátor má horní i dolní hrdlo vlevo i vpravo.
+- U vybraného prvku změň položku **Velikost prvku** v rozmezí 60 až 160 %. Hrdla se pohybují spolu s prvkem.
+- Zásobník může mít teplovodní spirálu, elektrickou spirálu nebo obě. Pro elektrický ohřev přiřaď zvlášť stav topení, okamžitý příkon a denní čítač energie. Příkon se zobrazuje ve W a dnešní spotřeba v kWh. Pro dnešní spotřebu vyber entitu, která se vynuluje na začátku dne.
+
 ## Ověření při vývoji
 
 ```sh

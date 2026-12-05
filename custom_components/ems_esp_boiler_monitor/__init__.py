@@ -58,7 +58,10 @@ def _layout_for_user(store: LayoutStore, connection: websocket_api.ActiveConnect
         data.pop("backups")
         if layout := data["layout"]:
             for item in [layout, *layout["nodes"], *layout["pipes"]]:
-                for key in ("binding", "active", "temperature", "gasMeter", "room"):
+                for key in (
+                    "binding", "active", "temperature", "gasMeter", "room",
+                    "electricActive", "electricPower", "electricToday",
+                ):
                     entity_id = item.get(key)
                     if entity_id and "." in entity_id and not connection.user.permissions.check_entity(
                         entity_id, POLICY_READ

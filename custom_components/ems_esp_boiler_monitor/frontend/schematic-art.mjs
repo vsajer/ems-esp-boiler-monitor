@@ -12,6 +12,14 @@ const WARM = "var(--plot-warm)";
 const COOL = "var(--plot-cool)";
 const GAS = "#d9b056";
 const FLUE = "var(--plot-muted)";
+const TANK_WATER_PORTS = {
+  right: [56, -16, 35, -16, "Výstup teplé vody", WARM],
+  bottomLeft: [-18, 53, -18, 41, "Vstup studené vody", COOL],
+};
+const TANK_COIL_PORTS = {
+  top: [-20, -54, -20, -41, "Vstup topné vody do spirály", WARM],
+  left: [-56, 9, -35, 9, "Zpátečka ze spirály", COOL],
+};
 
 export const LEGACY_PORT_OFFSETS = {
   top: [0, -38], right: [63, 0], bottom: [0, 38], left: [-63, 0],
@@ -38,19 +46,19 @@ export const EQUIPMENT_PORTS = {
     right: [63, 0, 28, 0, "Vstup filtru", COOL],
   },
   radiator: {
-    left: [-67, -15, -56, -15, "Výstup k radiátoru", WARM],
-    bottom: [0, 39, 0, 25, "Zpátečka radiátoru", COOL],
+    left: [-67, -15, -56, -15, "Vlevo nahoře"],
+    right: [67, -15, 56, -15, "Vpravo nahoře"],
+    bottomLeft: [-67, 14, -56, 14, "Vlevo dole"],
+    bottomRight: [67, 14, 56, 14, "Vpravo dole"],
+    bottom: [0, 39, 0, 25, "Dole uprostřed"],
   },
   floor: {
     left: [-63, -14, -48, -14, "Výstup do podlahy", WARM],
     bottom: [0, 38, 0, 21, "Zpátečka podlahy", COOL],
   },
-  tank: {
-    top: [-20, -54, -20, -41, "Vstup topné vody do spirály", WARM],
-    left: [-56, 9, -35, 9, "Zpátečka ze spirály", COOL],
-    right: [56, -16, 35, -16, "Výstup teplé vody", WARM],
-    bottomLeft: [-18, 53, -18, 41, "Vstup studené vody", COOL],
-  },
+  tank: { ...TANK_COIL_PORTS, ...TANK_WATER_PORTS },
+  tankElectric: TANK_WATER_PORTS,
+  tankHybrid: { ...TANK_COIL_PORTS, ...TANK_WATER_PORTS },
   tap: { left: [-63, -4, -33, -4, "Přívod teplé vody", WARM] },
   cold: {
     top: [0, -38, 0, -18, "Vývod nahoru", COOL],
@@ -72,12 +80,31 @@ export const EQUIPMENT_PORTS = {
     left: [-63, 0, -28, 0, "Vstup měřidla"],
     right: [63, 0, 28, 0, "Výstup měřidla"],
   },
+  waterMeter: {
+    left: [-63, 0, -32, 0, "Vstup vody"], right: [63, 0, 32, 0, "Výstup vody"],
+  },
+  gasMeter: {
+    left: [-63, 0, -39, 0, "Vstup plynu"], right: [63, 0, 39, 0, "Výstup plynu"],
+  },
+  shutoff: {
+    left: [-63, 0, -25, 0, "Vstup uzávěru"], right: [63, 0, 25, 0, "Výstup uzávěru"],
+  },
   chimney: { bottom: [0, 40, 0, 20, "Vstup spalin", FLUE] },
 };
 
 const STROKE = ' fill="none" stroke-linecap="round" stroke-linejoin="round"';
 const line = (shape, color, width, extra = "") => '<path d="' + shape + '"' + STROKE
   + ' stroke="' + color + '" stroke-width="' + width + '" ' + extra + '/>';
+
+const TANK_BODY = '<rect x="-36" y="-42" width="72" height="84" rx="19" ' + METAL + '/>'
+  + '<rect x="-30" y="-36" width="60" height="72" rx="15" class="tank-water" ' + CALID + ' opacity=".40"/>'
+  + line("M-18 42v-11h35", COOL, 3)
+  + line("M35-16H29v-14h-9", WARM, 3);
+const WATER_COIL = "M-20-42v23h39q7 0 7 5t-7 5h-36q-6 0-6 4t6 4h35q6 0 6 5t-6 5h-53";
+const WATER_HEATER = line(WATER_COIL, WARM, 5) + line(WATER_COIL, "#fff3d4", 1.4);
+const ELECTRIC_HEATER = '<g class="electric-heater">'
+  + line("M-29 22h8l6-8 7 13 7-13 7 13 7-13 7 8h9", GAS, 2.8)
+  + '<circle cx="-29" cy="22" r="2.8" fill="' + GAS + '"/><circle cx="29" cy="22" r="2.8" fill="' + GAS + '"/></g>';
 
 const FACE = {
   boiler: '<rect x="-57" y="-47" width="114" height="92" rx="11" ' + METAL + '/>'
@@ -104,12 +131,9 @@ const FACE = {
     + '<circle r="19" fill="none" ' + OUTLINE + '/>'
     + '<g class="device-rotor" ' + TEAL + '><path d="M0-15c8 0 11 10 4 14L0 0zM13 8c-5 7-14 3-13-4V0zM-13 8c-4-7 1-14 8-12l5 4z"/><circle r="4"/></g>'
     + line("M-45 0h9m-3-3 3 3-3 3M36 0h9m-3-3 3 3-3 3", "var(--plot-cavity)", 1.5),
-  tank: '<rect x="-36" y="-42" width="72" height="84" rx="19" ' + METAL + '/>'
-    + '<rect x="-30" y="-36" width="60" height="72" rx="15" class="tank-water" ' + CALID + ' opacity=".45"/>'
-    + line("M-20-42v23h39q7 0 7 5t-7 5h-36q-6 0-6 4t6 4h35q6 0 6 5t-6 5h-53", WARM, 5)
-    + line("M-20-42v23h39q7 0 7 5t-7 5h-36q-6 0-6 4t6 4h35q6 0 6 5t-6 5h-53", "#fff3d4", 1.4)
-    + line("M-18 42v-11h35", COOL, 3)
-    + line("M35-16H29v-14h-9", WARM, 3),
+  tank: TANK_BODY + WATER_HEATER,
+  tankElectric: TANK_BODY + ELECTRIC_HEATER,
+  tankHybrid: TANK_BODY + WATER_HEATER + ELECTRIC_HEATER,
   tap: '<path d="M-34-10h18v-8h14v8h21a13 13 0 0 1 13 13v11H19V5H-34z" ' + METAL + '/>'
     + '<path d="M-21-19h26" stroke="var(--plot-outline)" stroke-width="5" stroke-linecap="round"/>'
     + '<path class="tap-droplet" d="M26 18c-2 4-6 7-6 11a6 6 0 0 0 12 0c0-4-4-7-6-11z" ' + BLUE + '/>',
@@ -126,6 +150,19 @@ const FACE = {
   junction: '<circle r="13" ' + SURFACE + '/><circle r="5" ' + TEAL + '/>',
   meter: '<circle r="28" ' + METAL + '/><circle r="22" ' + CAVITY + '/>'
     + '<path d="M-14 5a14 14 0 0 1 28 0M0 4l8-10" fill="none" stroke="var(--plot-live)" stroke-width="2.7" stroke-linecap="round"/>',
+  waterMeter: '<circle r="33" ' + METAL + '/><circle r="26" ' + CAVITY + OUTLINE + '/>'
+    + '<rect x="-20" y="-15" width="40" height="13" rx="3" ' + SURFACE + '/>'
+    + line("M-14-9h28", COOL, 5, 'stroke-dasharray="3 4"')
+    + '<path d="M0 0c-3 5-7 9-7 14a7 7 0 0 0 14 0c0-5-4-9-7-14z" ' + BLUE + '/>',
+  gasMeter: '<rect x="-40" y="-27" width="80" height="54" rx="12" ' + METAL + '/>'
+    + '<rect x="-27" y="-16" width="54" height="15" rx="3" ' + CAVITY + '/>'
+    + line("M-20-9h40", GAS, 6, 'stroke-dasharray="4 4"')
+    + '<path d="' + FLAME + '" transform="translate(-1 12) scale(.63)" fill="' + GAS + '"/>'
+    + line("M-28 15h13m30 0h13", FLUE, 2),
+  shutoff: '<path d="M-25-13 25 13V-13L-25 13z" ' + METAL + '/>'
+    + '<circle r="12" ' + SURFACE + '/>'
+    + line("M0-12v-13", FLUE, 5)
+    + '<g class="valve-handle">' + line("M-14-25H14", "var(--plot-live)", 7) + '</g>',
   label: '<path d="M-45 0h90" stroke="var(--plot-outline)" stroke-width="1.5" stroke-dasharray="4 4"/>',
   chimney: '<rect x="-20" y="-16" width="40" height="39" rx="5" ' + METAL + '/>'
     + '<rect x="-26" y="-24" width="52" height="10" rx="3" ' + SURFACE + '/>'
@@ -143,9 +180,9 @@ export function renderEquipment(group, type, glowing, depth, connected) {
     const [x, y] = LEGACY_PORT_OFFSETS[side];
     ports[side] = [x, y, x * .25, y * .25];
   }
-  const stubs = Object.entries(ports).flatMap(([side, [x, y, insideX, insideY, , color]]) => {
+  const stubs = Object.entries(ports).flatMap(([side, [x, y, insideX, insideY]]) => {
     const shape = "M" + insideX + " " + insideY + "L" + x + " " + y;
-    return [line(shape, "var(--plot-outline)", 9), line(shape, connected.get(side) || color || FLUE, 4)];
+    return [line(shape, "var(--plot-outline)", 9), line(shape, connected.get(side) || FLUE, 4)];
   });
   group.innerHTML = stubs.join("") + FACE[type];
 }

@@ -58,3 +58,21 @@ class LayoutTests(unittest.TestCase):
         layout.update(lowPressure=1.5, highPressure=1.0)
         with self.assertRaises(vol.Invalid):
             validate_layout(layout)
+
+    def test_equipment_size_and_electric_bindings_survive_storage(self):
+        layout = small_layout()
+        layout["nodes"][0].update(
+            type="tankHybrid", size=145, electricActive="binary_sensor.boiler_heating",
+            electricPower="sensor.boiler_power", electricToday="sensor.boiler_energy_today",
+        )
+        layout["nodes"].extend(
+            {"id": kind, "type": kind, "x": 40, "y": 120, "label": kind}
+            for kind in ("waterMeter", "gasMeter", "shutoff")
+        )
+        result = validate_layout(layout)
+        self.assertEqual(result["nodes"][0]["size"], 145)
+        self.assertEqual(result["nodes"][0]["electricToday"], "sensor.boiler_energy_today")
+        self.assertEqual(result["nodes"][1]["size"], 100)
+        layout["nodes"][0]["size"] = 161
+        with self.assertRaises(vol.Invalid):
+            validate_layout(layout)
