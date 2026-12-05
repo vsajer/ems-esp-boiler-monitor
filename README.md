@@ -14,15 +14,9 @@ Samostatná česká integrace pro sledování plynového kotle v Home Assistantu
 | Teplá voda | Stav ohřevu, teplota vody a průtok |
 | Diagnostika | Provozní a poslední chybový kód, počet startů a doba chodu hořáku |
 
-Panel načítá dostupné hodnoty živě. Kliknutím na číselný nebo stavový údaj otevřeš historii za 24 hodin, pokud ji ukládá Home Assistant. Pomlčka označuje chybějící nebo nedostupnou hodnotu. Rozsah údajů závisí na výbavě kotle, připojených čidlech a verzi EMS‑ESP.
+Panel načítá dostupné hodnoty živě. Kliknutím na číselný nebo stavový údaj otevřeš historii v rozsahu od 6 hodin do 3 dnů, pokud ji ukládá Home Assistant. Pomlčka označuje chybějící nebo nedostupnou hodnotu. Rozsah údajů závisí na výbavě kotle, připojených čidlech a verzi EMS‑ESP.
 
-## Náhled panelu
-
-![Český panel EMS-ESP s ukázkovými hodnotami kotle](docs/images/prehled-kotle.png)
-
-## Rozšíření ve vývojové větvi
-
-Funkce v této části jsou dostupné ve větvi `main`. Pro jejich ruční instalaci stáhni [ZIP vývojové větve](https://github.com/vsajer/ems-esp-boiler-monitor/archive/refs/heads/main.zip) a postupuj podle návodu níže. Pro vlastní repozitář v Marketplace je zatím k dispozici stabilní verze 1.0.0.
+## Funkce a náhledy
 
 ![Provozní přehled s hydraulickým schématem a ukázkovými daty](docs/images/panel-desktop.png)
 
@@ -47,7 +41,7 @@ Odkaz otevře Marketplace nebo HACS v tvém Home Assistantu. Pokud katalog repoz
 
 1. V EMS‑ESP zapni MQTT a **Home Assistant MQTT Discovery**. Pro jednu bránu použij formát ID **Single instance, short name**.
 2. V Home Assistantu ověř v **Nastavení → Zařízení a služby → MQTT**, že se zobrazují entity kotle.
-3. [Stáhni ZIP verze 1.0.0](https://github.com/vsajer/ems-esp-boiler-monitor/archive/refs/tags/v1.0.0.zip) a rozbal ho. Složku `custom_components/ems_esp_boiler_monitor` z archivu zkopíruj do `/config/custom_components/` a restartuj Home Assistant.
+3. [Stáhni ZIP verze 1.1.0](https://github.com/vsajer/ems-esp-boiler-monitor/archive/refs/tags/v1.1.0.zip) a rozbal ho. Složku `custom_components/ems_esp_boiler_monitor` z archivu zkopíruj do `/config/custom_components/` a restartuj Home Assistant.
 4. V **Nastavení → Zařízení a služby → Přidat integraci** vyhledej **EMS-ESP Přehled kotle** a otevři novou položku v postranní nabídce.
 5. U formátu ID pro více instancí nastav základ tématu MQTT podle vybrané brány. Jakmile přibudou nové entity, stiskni v panelu **Načíst entity**.
 
@@ -61,7 +55,7 @@ Pokud máš nainstalovaný dřívější fork, přidej tuto integraci jako novou
 type: custom:ems-esp-boiler-card
 ```
 
-Karta přebírá název z nastavení integrace. Volitelně ho lze přepsat položkou `kotel` v konfiguraci karty. Ve vývojové větvi lze zvolit počáteční pohled pomocí `view: schema` nebo `view: operation`.
+Karta přebírá název z nastavení integrace. Volitelně ho lze přepsat položkou `kotel` v konfiguraci karty. Lze také zvolit počáteční pohled pomocí `view: schema` nebo `view: operation`.
 
 ## Ověření při vývoji
 
