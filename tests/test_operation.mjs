@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { demoReading, meterTotals, modeFor, readingAt } from "../custom_components/ems_esp_boiler_monitor/frontend/operation.mjs";
-import { drawingPort, isLayout, layoutPreset } from "../custom_components/ems_esp_boiler_monitor/frontend/schema.mjs";
+import { alignNode, drawingPort, isLayout, layoutPreset, shiftPipeSection } from "../custom_components/ems_esp_boiler_monitor/frontend/schema.mjs";
 
 test("each preset is valid and rotated ports follow the component", () => {
   for (const mode of ["flow", "tank", "floor", "heat"]) {
@@ -22,6 +22,19 @@ test("invalid inputs do not reach schema rendering", () => {
   layout.pipes[0].to = "pump";
   layout.grid = 0;
   assert.equal(isLayout(layout), false);
+});
+
+test("object snapping aligns nearby component edges and preserves distant axes", () => {
+  const [boiler, pump] = layoutPreset().nodes;
+  const result = alignNode(pump.x - 6, 510, boiler, [boiler, pump]);
+  assert.deepEqual(result.points, [pump.x, 510]);
+  assert.equal(result.guides[0], pump.x);
+  assert.equal(result.guides[1], null);
+});
+
+test("dragging a segment stores integer bend points and locks the other axis", () => {
+  const points = shiftPipeSection([[12.5, 40], [12.5, 140], [60, 140]], 0, 27, 38, 20);
+  assert.deepEqual(points, [[33, 40], [33, 140], [13, 140]]);
 });
 
 test("a gas meter reset is excluded from metered deltas", () => {

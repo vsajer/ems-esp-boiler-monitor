@@ -42,6 +42,8 @@ NODE = {
     vol.Optional("rotation", default=0): vol.In({0, 90, 180, 270}),
     vol.Optional("mirror", default=False): bool,
     vol.Optional("binding", default=""): _binding,
+    vol.Optional("badgeX", default=0): _bounded(150, -150),
+    vol.Optional("badgeY", default=0): _bounded(150, -150),
 }
 PIPE = {
     vol.Required("id"): IDENTIFIER,
@@ -69,6 +71,7 @@ LAYOUT = vol.Schema(
         vol.Required("pipes"): vol.All([PIPE], vol.Length(max=128)),
         vol.Optional("grid", default=20): vol.In({10, 20, 25, 50}),
         vol.Optional("snap", default=True): bool,
+        vol.Optional("objectSnap", default=True): bool,
         vol.Optional("gridVisible", default=True): bool,
         vol.Optional("depth", default=False): bool,
         vol.Optional("building", default=False): bool,

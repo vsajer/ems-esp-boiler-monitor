@@ -1,5 +1,7 @@
-import { SchemaView } from "./schema.mjs";
-import { demoReading, OperationView, readingAt } from "./operation.mjs";
+import { SchemaView, isOn } from "./schema.mjs";
+import { DEMOS, demoReading, modeFor, OperationView, readingAt } from "./operation.mjs";
+import { CockpitView, dashboard, icon } from "./cockpit.mjs";
+import { consoleStyles } from "./design.mjs";
 
 const GROUPS = [
   ["Provoz kotle", [
@@ -89,22 +91,37 @@ const TEMPLATE = `
     nav button[aria-pressed=true] { border-color:var(--primary-color,#136c72); color:var(--primary-color,#136c72); font-weight:650; }
     input, select { font:inherit; border:1px solid var(--divider-color,#d6dde0); border-radius:6px;
       background:var(--card-background-color,#fff); color:inherit; padding:4px 6px; }
+    ${consoleStyles}
   </style>
-  <main>
-    <header>
-      <div><h1>${TITLE}</h1><p id="subtitle"></p></div>
-      <button id="menu" class="control" type="button" aria-label="Otevřít nabídku Home Assistantu" hidden>Nabídka</button>
+  <main class="console">
+    <header class="topbar">
+      <div class="brand"><button id="menu" class="control icon-button" type="button" aria-label="Otevřít nabídku Home Assistantu" hidden>${icon("menu")}</button>
+        <span class="brand-mark">${icon("boiler")}</span><span>EMS‑ESP</span></div>
+      <nav aria-label="Pohledy kotle">
+        <button class="control tab-button" data-view="readings" aria-pressed="true" aria-label="Přehled" title="Přehled" type="button">${icon("grid")}<span>Přehled</span></button>
+        <button class="control tab-button" data-view="schema" aria-pressed="false" aria-label="Schéma" title="Schéma" type="button">${icon("scheme")}<span>Schéma</span></button>
+        <button class="control tab-button" data-view="operation" aria-pressed="false" aria-label="Provoz a údržba" title="Provoz a údržba" type="button">${icon("pulse")}<span>Provoz a údržba</span></button>
+      </nav>
+      <div class="top-actions">
+        <button class="control icon-button" id="toggle-demo" type="button" aria-label="Ukázkový režim" aria-pressed="false" title="Ukázkový režim">${icon("spark")}</button>
+        <button class="control icon-button" id="skin" type="button" aria-label="Přepnout světlý a tmavý vzhled" title="Přepnout vzhled">${icon("sun")}</button>
+        <button class="control icon-button" id="fullscreen" type="button" aria-label="Celá obrazovka" title="Celá obrazovka">${icon("expand")}</button>
+      </div>
     </header>
-    <nav aria-label="Pohledy kotle">
-      <button class="control" data-view="readings" aria-pressed="true" type="button">Přehled</button>
-      <button class="control" data-view="schema" aria-pressed="false" type="button">Schéma</button>
-      <button class="control" data-view="operation" aria-pressed="false" type="button">Provoz a údržba</button>
-    </nav>
-    <div class="status">
-      <p id="status" role="status">Načítám entity kotle…</p>
-      <button id="refresh" class="control" type="button">Načíst entity</button>
+    <div class="overview-head">
+      <div><h1>Přehled kotle</h1><p id="subtitle"></p></div>
+      <div class="overview-meta">
+        <div class="status"><p id="status" role="status">Načítám entity kotle…</p></div>
+        <button id="refresh" class="control" type="button">Načíst entity</button>
+      </div>
     </div>
-    <div class="groups" id="view-readings"></div>
+    <div id="demo-bar" class="demo-bar" hidden>
+      <strong>${icon("spark")} Simulace</strong><span id="demo-clock"></span>
+      <label>Scénář <select id="demo-scenario"></select></label>
+      <label>Tempo <select id="demo-tempo"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select></label>
+      <button class="control" id="leave-demo" type="button">Živá data</button>
+    </div>
+    <div id="view-readings">${dashboard}</div>
     <div id="view-schema" hidden></div>
     <div id="view-operation" hidden></div>
     <dialog aria-labelledby="history-title">
@@ -132,10 +149,14 @@ class EmsEspBoilerPanel extends HTMLElement {
     this._revision = 0;
     this._view = "readings";
     this._demo = "";
+    this._tempo = 1;
+    this._messageRequest = 0;
     this._layoutDirty = false;
     this._model = "Plynový kotel";
     this._renderGroups();
-    this._diagram = new SchemaView(this._get("#view-schema"), {
+    this._diagramHost = document.createElement("div");
+    this._get("#scene-dock").append(this._diagramHost);
+    this._diagram = new SchemaView(this._diagramHost, {
       canEdit: () => this._canEdit(),
       state: (binding) => this._reading(binding),
       describe: (reading) => this._describe(reading),
@@ -143,6 +164,7 @@ class EmsEspBoilerPanel extends HTMLElement {
         ...Object.entries(this._hass?.states || {}).slice(0, 1500).map(([id, state]) =>
           [id, state.attributes?.friendly_name || id])],
       onOpen: (binding, label) => this._openHistory(binding, label, this._kind(binding)),
+      onInspect: (item) => { if (this._view === "readings") this._cockpit.inspect(item); },
       onChange: () => this._layoutChanged(),
       onSave: () => this._saveLayout(),
     });
@@ -158,9 +180,41 @@ class EmsEspBoilerPanel extends HTMLElement {
       setTime: () => this._updateReadings(),
       demo: (mode) => this._setDemo(mode),
     });
+    this._cockpit = new CockpitView({
+      root: this.shadowRoot,
+      read: (binding) => this._reading(binding),
+      describe: (reading, binding) => this._describe(reading, binding),
+      open: (binding, label) => this._openHistory(binding, label, this._kind(binding)),
+      onEvents: () => this._refreshMessages(),
+    });
     for (const button of this.shadowRoot.querySelectorAll("nav button")) {
       button.addEventListener("click", () => this._showView(button.dataset.view));
     }
+    const scenario = this._get("#demo-scenario");
+    for (const [mode, label] of Object.entries(DEMOS)) scenario.add(new Option(label, mode));
+    scenario.addEventListener("change", () => this._setDemo(scenario.value));
+    this._get("#demo-tempo").addEventListener("change", (event) => {
+      this._demoClock = this._demoNow();
+      this._demoChanged = Date.now();
+      this._tempo = Number(event.target.value);
+    });
+    this._get("#toggle-demo").addEventListener("click", () => this._setDemo(this._demo ? "" : "cold"));
+    this._get("#leave-demo").addEventListener("click", () => this._setDemo(""));
+    this._get("#skin").addEventListener("click", () => {
+      this._skin = this._get("main").dataset.skin === "dark" ? "light" : "dark";
+      try { window.localStorage.setItem("ems-esp-boiler:skin", this._skin); } catch { /* optional preference */ }
+      this._applyTheme();
+    });
+    this._get("#fullscreen").addEventListener("click", async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await this._get("main").requestFullscreen();
+      } catch {
+        this._setStatus("Zobrazení na celé obrazovce není v tomto okně dostupné.");
+      }
+    });
+    try { this._skin = window.localStorage.getItem("ems-esp-boiler:skin"); } catch { /* optional preference */ }
+    this._applyTheme();
 
     this._get("#refresh").addEventListener("click", () => this._scan());
     this._get("#history-range").addEventListener("change", (event) => {
@@ -183,6 +237,7 @@ class EmsEspBoilerPanel extends HTMLElement {
   }
 
   connectedCallback() {
+    this._applyTheme();
     this._get("#subtitle").textContent = this._modelOverride || this._model;
     if (this._hass) {
       this._scan();
@@ -195,6 +250,7 @@ class EmsEspBoilerPanel extends HTMLElement {
     this._request++;
     this._historyRequest++;
     this._layoutRequest++;
+    this._messageRequest++;
     this._operation.stop();
     if (this._demoTimer) window.clearInterval(this._demoTimer);
     this._demoTimer = null;
@@ -203,6 +259,7 @@ class EmsEspBoilerPanel extends HTMLElement {
   set hass(hass) {
     const previousConnection = this._hass?.connection;
     this._hass = hass;
+    this._applyTheme();
     if (this.isConnected && hass && (!previousConnection || previousConnection !== hass.connection)) {
       this._scan();
       this._loadLayout();
@@ -223,6 +280,11 @@ class EmsEspBoilerPanel extends HTMLElement {
     const target = this._get("#view-" + view);
     if (!target) return;
     this._view = view;
+    if (view === "readings" || view === "schema") {
+      const location = view === "readings" ? this._get("#scene-dock") : target;
+      if (this._diagramHost.parentElement !== location) location.append(this._diagramHost);
+      this._diagram.setViewer(view === "readings");
+    }
     for (const button of this.shadowRoot.querySelectorAll("nav button")) {
       const on = button.dataset.view === view;
       this._get("#view-" + button.dataset.view).hidden = !on;
@@ -242,7 +304,7 @@ class EmsEspBoilerPanel extends HTMLElement {
   }
 
   _reading(binding) {
-    if (this._demo) return demoReading(binding, this._demo);
+    if (this._demo) return demoReading(binding, this._demo, this._demoNow());
     const id = this._entityId(binding);
     if (!id) return undefined;
     if (this._operation?.replayTime !== null && this._operation?.replayData) {
@@ -260,19 +322,51 @@ class EmsEspBoilerPanel extends HTMLElement {
     return DECIMAL.test(entity?.state) ? entity.attributes?.unit_of_measurement || "" : "text";
   }
 
-  _describe(reading) {
+  _describe(reading, binding) {
     if (!reading) return "—";
     const raw = reading.state;
-    const kind = Object.hasOwn(reading.attributes || {}, "unit_of_measurement") ? reading.attributes.unit_of_measurement
-      : active(raw) !== null && !DECIMAL.test(raw) ? "bool" : DECIMAL.test(raw) ? "" : "text";
+    const kind = this._rows.get(binding)?.kind
+      ?? (Object.hasOwn(reading.attributes || {}, "unit_of_measurement") ? reading.attributes.unit_of_measurement
+        : active(raw) !== null && !DECIMAL.test(raw) ? "bool" : DECIMAL.test(raw) ? "" : "text");
     return labelValue(raw, kind, reading.attributes);
+  }
+
+  _applyTheme() {
+    const preferred = this._hass?.themes?.darkMode;
+    const skin = ["light", "dark"].includes(this._skin) ? this._skin : preferred === false ? "light" : "dark";
+    const main = this._get("main");
+    if (main.dataset.skin !== skin) main.dataset.skin = skin;
+  }
+
+  _demoNow() {
+    return this._demoClock + (Date.now() - this._demoChanged) * this._tempo;
   }
 
   _setDemo(mode) {
     if (this._demoTimer) window.clearInterval(this._demoTimer);
+    if (mode && this._operation?.replayData) this._operation.goLive();
+    if (mode && !this._demo) {
+      this._demoClock = Date.now();
+      this._demoChanged = Date.now();
+    }
     this._demo = mode;
-    this._demoTimer = mode && this.isConnected ? window.setInterval(() => this._updateReadings(), 1200) : null;
+    this._get("#demo-bar").hidden = !mode;
+    this._get("#toggle-demo").setAttribute("aria-pressed", String(Boolean(mode)));
+    if (mode) this._get("#demo-scenario").value = mode;
+    if (this._operation?.demoPicker) this._operation.demoPicker.value = mode;
+    this._demoTimer = mode && this.isConnected ? window.setInterval(() => this._updateReadings(), 900) : null;
     this._updateReadings();
+  }
+
+  async _refreshMessages() {
+    if (!this._hass) return;
+    const token = ++this._messageRequest;
+    try {
+      const messages = await this._hass.callWS({ type: "ems_esp_boiler_monitor/messages" });
+      if (token === this._messageRequest) this._cockpit.events(messages);
+    } catch {
+      if (token === this._messageRequest) this._cockpit.events(null);
+    }
   }
 
   async _loadLayout() {
@@ -324,7 +418,7 @@ class EmsEspBoilerPanel extends HTMLElement {
   }
 
   _renderGroups() {
-    const container = this._get(".groups");
+    const container = this._get("#all-readings");
     for (const [heading, fields] of GROUPS) {
       const section = document.createElement("section");
       const title = document.createElement("h2");
@@ -377,10 +471,11 @@ class EmsEspBoilerPanel extends HTMLElement {
   _setStatus(message) {
     const status = this._get("#status");
     if (status.textContent !== message) status.textContent = message;
+    status.dataset.level = /nemá|nedostupné|nezdařilo|žádné/i.test(message) ? "warning" : "normal";
   }
 
   _updateReadings() {
-    if (!this._hass) return;
+    if (!this._hass && !this._demo) return;
     let available = 0;
     for (const [key, { button, value, kind }] of this._rows) {
       const id = this._ids[key];
@@ -395,7 +490,16 @@ class EmsEspBoilerPanel extends HTMLElement {
       button.title = id || "EMS‑ESP tuto hodnotu nezpřístupňuje.";
     }
     this._operation?.activity();
-    if (this._view === "schema" && !this._diagram.dragging) {
+    this._cockpit.update({
+      mode: modeFor((field) => this._reading(field)),
+      running: ["pump", "heating", "hotWater"].some((field) => isOn(this._reading(field))),
+      available: available > 0, replay: Boolean(this._operation?.replayData), demo: Boolean(this._demo),
+      canOpen: (field) => !this._demo && Boolean(this._entityId(field)),
+    });
+    if (this._demo) this._get("#demo-clock").textContent = new Date(this._demoNow()).toLocaleTimeString("cs-CZ", {
+      hour: "2-digit", minute: "2-digit",
+    });
+    if (this._view !== "operation" && !this._diagram.dragging) {
       const stateKey = JSON.stringify([...this._diagram.layout.nodes.map((item) => item.binding),
         ...this._diagram.layout.pipes.flatMap((item) => [item.active, item.temperature])]
         .map((key) => this._reading(key)?.state ?? null));
@@ -520,6 +624,7 @@ class EmsEspBoilerCard extends EmsEspBoilerPanel {
   constructor() {
     super();
     this._card = true;
+    this._get("main").classList.add("card-shell");
   }
 
   setConfig(config) {

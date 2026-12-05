@@ -135,6 +135,7 @@ export class OperationView {
     this.alerts = dom("ul");
     const intro = this.section("Co kotel právě dělá", this.operations, this.alerts);
     const demoChoice = this.select({ "": "Živá data", ...DEMOS }, "");
+    this.demoPicker = demoChoice;
     demoChoice.addEventListener("change", () => {
       this.goLive();
       this.demo(demoChoice.value);
@@ -335,7 +336,7 @@ export class OperationView {
         return;
       }
       this.demo("");
-      this.host.querySelector("select").value = "";
+      this.demoPicker.value = "";
       this.replayData = rows;
       this.start = start;
       this.end = end;

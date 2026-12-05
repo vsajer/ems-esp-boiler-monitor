@@ -1,3 +1,5 @@
+import { renderEquipment } from "./schematic-art.mjs";
+
 export const TYPES = {
   boiler: ["Kotel", "♨", "supply", "Ohřívá vodu pro vytápění a podle instalace i pro odběr teplé vody."],
   radiator: ["Radiátor", "▥", "return", "Předává teplo z topné vody do místnosti."],
@@ -14,11 +16,11 @@ export const TYPES = {
   label: ["Popisek", "T", "", "Označuje část schématu."],
 };
 const PIPE = {
-  supply: ["Výstup topení", "#c2492c", "pump", "supply"],
-  return: ["Zpátečka", "#406dba", "pump", "return"],
-  hot: ["Teplá voda", "#b25323", "hotWater", "waterTemperature"],
-  cold: ["Studená voda", "#367eac", "hotWater", ""],
-  gas: ["Plyn", "#96702b", "burner", ""],
+  supply: ["Výstup topení", "#f38a44", "pump", "supply"],
+  return: ["Zpátečka", "#42a9d8", "pump", "return"],
+  hot: ["Teplá voda", "#cb7a68", "hotWater", "waterTemperature"],
+  cold: ["Studená voda", "#597fa3", "hotWater", ""],
+  gas: ["Plyn", "#d9b056", "burner", ""],
 };
 const PORTS = { top: "Nahoře", right: "Vpravo", bottom: "Dole", left: "Vlevo",
   bottomLeft: "Dole vlevo", bottomRight: "Dole vpravo" };
@@ -39,7 +41,7 @@ function pipe(from, to, type, out = "right", input = "left") {
 }
 
 export function layoutPreset(mode = "flow") {
-  const layout = { version: 1, nodes: [], pipes: [], grid: 20, snap: true,
+  const layout = { version: 1, nodes: [], pipes: [], grid: 20, snap: true, objectSnap: true,
     gridVisible: true, depth: false, building: false, tasks: [], gasMeter: "", gasPrice: 0, room: "",
     lowPressure: 0, highPressure: 0 };
   layout.nodes = [node("boiler", "boiler", 160, 290), node("pump", "pump", 420, 120),
@@ -66,6 +68,42 @@ export function layoutPreset(mode = "flow") {
   return layout;
 }
 
+export function alignNode(x, y, item, nodes, limit = 12) {
+  const points = [x, y];
+  const guides = [null, null];
+  for (const [axis, key, size] of [[0, "x", NODE_W], [1, "y", NODE_H]]) {
+    let best = limit;
+    for (const candidate of nodes) {
+      if (candidate.id === item.id) continue;
+      for (const a of [0, size / 2, size]) {
+        for (const b of [0, size / 2, size]) {
+          const anchor = candidate[key] + b;
+          const position = anchor - a;
+          const max = key === "x" ? WIDTH - NODE_W : HEIGHT - NODE_H;
+          const distance = Math.abs(position - (axis === 0 ? x : y));
+          if (position >= 0 && position <= max && distance < best) {
+            points[axis] = position;
+            guides[axis] = anchor;
+            best = distance;
+          }
+        }
+      }
+    }
+  }
+  return { points, guides };
+}
+
+export function shiftPipeSection(segments, index, dx, dy, step) {
+  const [a, b] = [segments[index], segments[index + 1]];
+  const vertical = a[0] === b[0];
+  const sx = vertical ? Math.round(dx / step) * step : 0;
+  const sy = vertical ? 0 : Math.round(dy / step) * step;
+  const move = ([x, y]) => [Math.max(0, Math.min(WIDTH, x + sx)), Math.max(0, Math.min(HEIGHT, y + sy))];
+  return [...segments.slice(1, index + 1), move(a), move(b), ...segments.slice(index + 1, -1)]
+    .map((point) => point.map(Math.round))
+    .filter((point, i, list) => i === 0 || point[0] !== list[i - 1][0] || point[1] !== list[i - 1][1]);
+}
+
 export function drawingPort(item, side) {
   const offset = { top: [0, -NODE_H / 2], right: [NODE_W / 2, 0],
     bottom: [0, NODE_H / 2], left: [-NODE_W / 2, 0],
@@ -87,24 +125,43 @@ function svg(tag, attributes = {}) {
 }
 
 function pathFor(points) {
+  const orthogonal = orthogonalPoints(points);
+  let path = "M " + orthogonal[0].join(" ");
+  for (let i = 1; i < orthogonal.length - 1; i++) {
+    const [x, y] = orthogonal[i];
+    const [px, py] = orthogonal[i - 1];
+    const [nx, ny] = orthogonal[i + 1];
+    const a = Math.hypot(x - px, y - py);
+    const b = Math.hypot(nx - x, ny - y);
+    const radius = Math.min(10, a / 2, b / 2);
+    if (!radius) continue;
+    path += " L " + (x + (px - x) * radius / a) + " " + (y + (py - y) * radius / a);
+    path += " Q " + x + " " + y + " " + (x + (nx - x) * radius / b) + " " + (y + (ny - y) * radius / b);
+  }
+  return path + " L " + orthogonal.at(-1).join(" ");
+}
+
+function orthogonalPoints(points) {
+  const result = [points[0]];
   let [x, y] = points[0];
-  let path = "M " + x + " " + y;
   for (const [nextX, nextY] of points.slice(1)) {
     if (x !== nextX && y !== nextY) {
       const middle = Math.round((x + nextX) / 2);
-      path += " H " + middle + " V " + nextY + " H " + nextX;
-    } else path += " L " + nextX + " " + nextY;
+      result.push([middle, y], [middle, nextY]);
+    }
+    if (x !== nextX || y !== nextY) result.push([nextX, nextY]);
     [x, y] = [nextX, nextY];
   }
-  return path;
+  return result;
 }
 
-function heatColor(reading, fallback) {
+function heatColor(reading, type, fallback) {
   const degrees = Number(reading?.state);
   if (!Number.isFinite(degrees) || reading?.attributes?.unit_of_measurement !== "°C") return fallback;
-  const fraction = Math.max(0, Math.min(1, (degrees - 12) / 63));
-  const rgb = [64 + 141 * fraction, 111 - 54 * fraction, 189 - 146 * fraction];
-  return "rgb(" + rgb.map(Math.round).join(",") + ")";
+  const change = Math.round(Math.max(0, Math.min(24, (degrees - 24) / 2)));
+  if (type === "supply") return "rgb(246 " + (153 - change) + " 72)";
+  if (type === "return") return "rgb(61 " + (191 - change) + " 226)";
+  return fallback;
 }
 
 export const isOn = (reading) => ["on", "true", "1"].includes(reading?.state);
@@ -117,25 +174,41 @@ export const numberOf = (reading) => {
 const STYLES = '.schema-tools,.schema-fields{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:10px 0}'
   + '.schema-tools label,.schema-fields label{display:grid;gap:4px;max-width:100%;font-size:.85em}'
   + '.schema-tools select,.schema-fields select,.schema-fields input{max-width:100%;min-height:32px}'
-  + '.schema-scroll{overflow:auto;border:1px solid var(--divider-color,#d6dde0);border-radius:11px}'
-  + '.schema-drawing{display:block;width:100%;min-width:640px;height:auto;background:var(--card-background-color,#fff);color:inherit}'
-  + '.schema-drawing text{fill:currentColor;font:600 16px system-ui;pointer-events:none}'
-  + '.schema-drawing .sub{font:400 14px system-ui}'
+  + '.schema-viewer{position:relative;min-width:0}'
+  + '.schema-scroll{overflow:auto;background:var(--plot-bg,#11222a);border:1px solid var(--divider-color,#d6dde0);border-radius:12px}'
+  + '.schema-drawing{display:block;width:var(--diagram-size,100%);height:auto;color:var(--plot-ink,#e8f4f4)}'
+  + '.schema-drawing.editing{min-width:640px;touch-action:pan-x pan-y}'
+  + '.schema-drawing text{fill:currentColor;font:650 15px system-ui;pointer-events:none}'
+  + '.schema-drawing .sub{font:650 13px system-ui;paint-order:stroke;stroke:var(--plot-bg);stroke-width:4px;stroke-linejoin:round}'
+  + '.schema-drawing .chip-text{font:700 12px system-ui;letter-spacing:.03em}'
+  + '.schema-drawing .room-title{font:700 11px system-ui;letter-spacing:.16em;opacity:.65}'
   + '.schema-drawing .node{cursor:pointer;outline:none}'
-  + '.schema-drawing .node:focus rect,.schema-drawing .selected rect{stroke:var(--primary-color,#136c72);stroke-width:3}'
+  + '.schema-drawing .node:focus .node-focus,.schema-drawing .selected .node-focus{stroke:var(--primary-color,#136c72);stroke-width:2;stroke-dasharray:4 4}'
   + '.schema-drawing.editing .node,.schema-drawing .bend{touch-action:none;cursor:grab}'
+  + '.schema-drawing .port{cursor:crosshair;outline:none}'
+  + '.schema-drawing .port:focus,.schema-drawing .port:hover{stroke-width:4}'
+  + '.schema-drawing .segment-grip,.schema-drawing .badge-grip{touch-action:none;cursor:grab}'
+  + '.schema-drawing .segment-grip:hover,.schema-drawing .badge-grip:hover{stroke-width:3}'
   + '.schema-drawing .edge-hit{fill:none;stroke:transparent;stroke-width:18;cursor:pointer}'
-  + '.schema-drawing .flow{stroke-dasharray:3 12;animation:ems-flow .9s linear infinite;pointer-events:none}'
-  + '@keyframes ems-flow{to{stroke-dashoffset:-30}}@media(prefers-reduced-motion:reduce){.schema-drawing .flow{animation:none}}';
+  + '.schema-drawing .flow{stroke-dasharray:2 11;animation:ems-flow .72s linear infinite;pointer-events:none}'
+  + '.device-flame,.equipment:not(.live) .device-led,.equipment:not(.live) .tap-droplet{opacity:.25}'
+  + '.live .device-flame{opacity:1;animation:device-pulse 1.8s ease-in-out infinite}'
+  + '.live .device-rotor{animation:device-spin 2.4s linear infinite}'
+  + '.live .radiator-fin{fill:var(--plot-warm)}.equipment.depth{filter:drop-shadow(5px 7px 4px #0005)}'
+  + '.schema-stage-tools{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0;justify-content:end}'
+  + '.schema-stage-tools .control{font-size:.78rem;padding:5px 8px;min-height:32px}'
+  + '@keyframes ems-flow{to{stroke-dashoffset:-26}}@keyframes device-spin{to{transform:rotate(360deg)}}'
+  + '@keyframes device-pulse{50%{opacity:.6}}@media(prefers-reduced-motion:reduce){.schema-drawing *{animation:none!important}}';
 
 export class SchemaView {
-  constructor(host, { canEdit, state, describe, bindings, onOpen, onChange, onSave }) {
+  constructor(host, { canEdit, state, describe, bindings, onOpen, onInspect, onChange, onSave }) {
     this.host = host;
     this.canEdit = canEdit;
     this.state = state;
     this.describe = describe;
     this.bindings = bindings;
     this.onOpen = onOpen;
+    this.onInspect = onInspect;
     this.onChange = onChange;
     this.onSave = onSave;
     this.layout = layoutPreset();
@@ -143,6 +216,9 @@ export class SchemaView {
     this.redo = [];
     this.selected = "";
     this.edit = false;
+    this.viewer = true;
+    this.zoom = 1;
+    this.appearance = null;
     this.tool = null;
     this.backups = [];
     this.status = dom("p", { ariaLive: "polite" });
@@ -154,10 +230,47 @@ export class SchemaView {
     this.board.addEventListener("pointermove", (event) => this.drag(event));
     this.board.addEventListener("pointerup", (event) => this.endDrag(event));
     this.board.addEventListener("pointercancel", (event) => this.endDrag(event, true));
+    this.board.addEventListener("keydown", (event) => {
+      if (!this.edit || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return;
+      event.preventDefault();
+      if (event.shiftKey) this.moveHistory(this.redo, this.undo);
+      else this.moveHistory(this.undo, this.redo);
+    });
     this.scroll.append(this.board);
     this.detail = dom("div", { className: "schema-fields" });
-    this.host.append(styles, this.tools, this.status, this.scroll, this.detail);
+    this.stage = dom("div", { className: "schema-viewer" });
+    const stageTools = dom("div", { className: "schema-stage-tools" });
+    this.zoomStatus = dom("span", { textContent: "100%", ariaLive: "polite" });
+    this.styleButton = this.button("2.5D", () => {
+      this.appearance = !(this.appearance ?? this.layout.depth);
+      this.draw();
+    });
+    this.styleButton.title = "Přepnout náhled mezi plochým a plastickým stylem";
+    stageTools.append(this.styleButton, this.button("−", () => this.setZoom(this.zoom - .2)),
+      this.zoomStatus, this.button("+", () => this.setZoom(this.zoom + .2)),
+      this.button("Přizpůsobit", () => this.setZoom(1)));
+    this.stage.append(this.scroll, stageTools, this.detail);
+    this.host.append(styles, this.tools, this.status, this.stage);
     this.render();
+  }
+
+  setViewer(viewer) {
+    this.viewer = viewer;
+    this.host.classList.toggle("overview-diagram", viewer);
+    this.tools.hidden = viewer;
+    this.status.hidden = viewer;
+    if (viewer) {
+      this.edit = false;
+      this.tool = null;
+    }
+    this.render();
+  }
+
+  setZoom(value) {
+    this.zoom = Math.max(1, Math.min(2.6, value));
+    this.board.style.setProperty("--diagram-size", Math.round(this.zoom * 100) + "%");
+    this.zoomStatus.textContent = Math.round(this.zoom * 100) + "%";
+    if (this.zoom === 1) this.scroll.scrollTo(0, 0);
   }
 
   init(data) {
@@ -237,7 +350,7 @@ export class SchemaView {
 
   renderTools() {
     this.tools.replaceChildren();
-    if (!this.canEdit()) {
+    if (!this.canEdit() || this.viewer) {
       this.edit = false;
       this.tool = null;
       return;
@@ -262,7 +375,7 @@ export class SchemaView {
       this.select("Přidat potrubí", { "": "Vyber potrubí…",
         ...Object.fromEntries(Object.entries(PIPE).map(([key, spec]) => [key, spec[0]])) }, this.tool?.type || "", (type) => {
         this.tool = type ? { type, source: null } : null;
-        this.status.textContent = type ? "Vyber nejdřív zdrojový prvek a potom cílový." : "";
+        this.status.textContent = type ? "Klikni na výchozí a cílový port. Lze také vybrat celé prvky." : "";
         this.draw();
       }),
       this.select("Průvodce", { "": "Vyber sestavu…", flow: "Kombi kotel s průtokovým ohřevem",
@@ -280,6 +393,8 @@ export class SchemaView {
         (value) => this.change((layout) => { layout.grid = Number(value); })),
       this.button(this.layout.snap ? "Přichytávání zapnuto" : "Přichytávání vypnuto",
         () => this.change((layout) => { layout.snap = !layout.snap; })),
+      this.button(this.layout.objectSnap !== false ? "Přichytávat k prvkům ✓" : "Přichytávat k prvkům",
+        () => this.change((layout) => { layout.objectSnap = layout.objectSnap === false; })),
       this.button(this.layout.gridVisible ? "Skrýt mřížku" : "Zobrazit mřížku",
         () => this.change((layout) => { layout.gridVisible = !layout.gridVisible; })),
       this.button(this.layout.depth ? "Plochý styl" : "Plastický styl",
@@ -302,16 +417,29 @@ export class SchemaView {
 
   draw() {
     this.board.setAttribute("class", "schema-drawing" + (this.edit ? " editing" : ""));
-    const layers = [];
-    if (this.layout.building) {
-      layers.push(svg("rect", { x: 0, y: 0, width: WIDTH, height: 245, fill: "#829eb1", opacity: ".09" }),
-        svg("path", { d: "M 0 250 H 1000", stroke: "currentColor", opacity: ".24", "stroke-width": 5 }));
+    const depth = this.appearance ?? this.layout.depth;
+    this.styleButton.setAttribute("aria-pressed", String(depth));
+    const layers = [svg("rect", { width: WIDTH, height: HEIGHT, fill: "var(--plot-bg)" })];
+    if (this.layout.building || this.viewer) {
+      layers.push(svg("rect", { x: 30, y: 30, width: 940, height: 510, rx: 12, fill: "var(--plot-room)",
+        stroke: "var(--plot-outline)", "stroke-width": 1.5 }),
+      svg("path", { d: "M 30 410 H 970 M 629 30 V 410 M 30 540 H 970",
+        stroke: "var(--plot-outline)", "stroke-width": 2, "stroke-dasharray": "4 6" }));
+      for (const [x, y, text] of [[51, 61, "TECHNICKÁ MÍSTNOST"], [654, 61, "VYTÁPĚNÉ PROSTORY"], [51, 439, "PŘÍVOD A ODBĚR VODY"]]) {
+        const label = svg("text", { x, y, class: "room-title" });
+        label.textContent = text;
+        layers.push(label);
+      }
     }
-    if (this.edit && this.layout.gridVisible) {
+    if ((this.edit && this.layout.gridVisible) || depth) {
       const lines = [];
-      for (let x = this.layout.grid; x < WIDTH; x += this.layout.grid) lines.push("M " + x + " 0 V 600");
-      for (let y = this.layout.grid; y < HEIGHT; y += this.layout.grid) lines.push("M 0 " + y + " H 1000");
-      layers.push(svg("path", { d: lines.join(" "), stroke: "currentColor", opacity: ".11" }));
+      if (depth && !this.edit) {
+        for (let x = -500; x < 1500; x += 57) lines.push("M " + x + " 0 l 1040 600 M " + x + " 600 l 1040 -600");
+      } else {
+        for (let x = this.layout.grid; x < WIDTH; x += this.layout.grid) lines.push("M " + x + " 0 V 600");
+        for (let y = this.layout.grid; y < HEIGHT; y += this.layout.grid) lines.push("M 0 " + y + " H 1000");
+      }
+      layers.push(svg("path", { d: lines.join(" "), stroke: "currentColor", opacity: depth ? ".06" : ".12" }));
     }
     const nodes = new Map(this.layout.nodes.map((item) => [item.id, item]));
     for (const edge of this.layout.pipes) {
@@ -319,12 +447,17 @@ export class SchemaView {
       const target = nodes.get(edge.to);
       if (!source || !target) continue;
       const points = [drawingPort(source, edge.out), ...edge.points, drawingPort(target, edge.in)];
-      const color = heatColor(this.state(edge.temperature), PIPE[edge.type][1]);
+      const measurement = this.state(edge.temperature);
+      const color = heatColor(measurement, edge.type, PIPE[edge.type][1]);
       const path = pathFor(points);
       const g = svg("g", { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" });
-      if (this.layout.depth) g.append(svg("path", { d: path, stroke: "#000", opacity: ".24", "stroke-width": 10 }));
-      g.append(svg("path", { d: path, stroke: color, "stroke-width": edge.id === this.selected ? 9 : 6 }));
-      if (isOn(this.state(edge.active))) g.append(svg("path", { d: path, stroke: "#fff", opacity: ".85", class: "flow", "stroke-width": 2 }));
+      const live = isOn(this.state(edge.active));
+      g.append(svg("path", { d: path, stroke: "var(--plot-cavity)", opacity: ".92", "stroke-width": depth ? 13 : 10 }));
+      g.append(svg("path", { d: path, stroke: color, opacity: live ? 1 : .72,
+        "stroke-width": edge.id === this.selected ? 9 : depth ? 7 : 6 }));
+      if (depth) g.append(svg("path", { d: path, stroke: "#fff", opacity: ".20", "stroke-width": 2,
+        transform: "translate(0 -1.5)" }));
+      if (live) g.append(svg("path", { d: path, stroke: "#fff", opacity: ".85", class: "flow", "stroke-width": 2 }));
       if (this.edit) {
         const hit = svg("path", { d: path, class: "edge-hit" });
         hit.addEventListener("click", () => {
@@ -347,35 +480,86 @@ export class SchemaView {
           handle.addEventListener("pointerdown", (event) => this.startDrag(event, edge, index));
           g.append(handle);
         });
+        const segments = orthogonalPoints(points);
+        if (segments.length <= 12) {
+          for (let index = 0; index < segments.length - 1; index++) {
+            const [a, b] = [segments[index], segments[index + 1]];
+            if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 22) continue;
+            const x = (a[0] + b[0]) / 2;
+            const y = (a[1] + b[1]) / 2;
+            const grip = svg("rect", { x: x - 5, y: y - 5, width: 10, height: 10, rx: 2,
+              fill: "var(--plot-bg)", stroke: "var(--plot-live)", "stroke-width": 2,
+              class: "segment-grip", "aria-label": "Posun přímého úseku potrubí" });
+            grip.addEventListener("pointerdown", (event) => this.startDrag(event, edge, undefined, { segments, index }));
+            g.append(grip);
+          }
+        }
+      }
+      if (!this.edit && measurement && numberOf(measurement) !== null) {
+        const segments = orthogonalPoints(points);
+        let longest = [segments[0], segments.at(-1)];
+        for (let i = 1, length = 0; i < segments.length; i++) {
+          const a = segments[i - 1], b = segments[i];
+          const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (width > length) { longest = [a, b]; length = width; }
+        }
+        const [a, b] = longest;
+        g.append(this.chip((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 13, this.describe(measurement), color));
       }
       layers.push(g);
     }
-    for (const item of this.layout.nodes) layers.push(this.drawNode(item));
+    for (const item of this.layout.nodes) layers.push(this.drawNode(item, depth));
+    if (this.edit && this.guides) {
+      const [x, y] = this.guides;
+      if (x !== null) layers.push(svg("path", { d: "M " + x + " 0 V 600", stroke: "var(--plot-live)",
+        "stroke-width": 1.5, "stroke-dasharray": "5 4", "pointer-events": "none" }));
+      if (y !== null) layers.push(svg("path", { d: "M 0 " + y + " H 1000", stroke: "var(--plot-live)",
+        "stroke-width": 1.5, "stroke-dasharray": "5 4", "pointer-events": "none" }));
+    }
     this.board.replaceChildren(...layers);
   }
 
-  drawNode(item) {
-    const [, symbol, , hint] = TYPES[item.type];
+  chip(x, y, value, color = "var(--plot-outline)") {
+    const width = Math.max(49, value.length * 7.2 + 17);
+    const group = svg("g", { "pointer-events": "none" });
+    group.append(svg("rect", { x: x - width / 2, y: y - 10, width, height: 20, rx: 9,
+      fill: "var(--plot-cavity)", stroke: color, "stroke-width": 1 }));
+    const text = svg("text", { x, y: y + 4, "text-anchor": "middle", class: "chip-text" });
+    text.textContent = value;
+    group.append(text);
+    return group;
+  }
+
+  drawNode(item, depth) {
+    const [, , , hint] = TYPES[item.type];
     const g = svg("g", { class: "node" + (item.id === this.selected || item.id === this.tool?.source ? " selected" : ""),
-      tabindex: 0, role: "button", "aria-label": item.label });
+      tabindex: 0, role: "button", "aria-label": item.label, "data-node": item.id });
     const centerX = item.x + NODE_W / 2;
     const centerY = item.y + NODE_H / 2;
     const shape = svg("g", { transform: "translate(" + centerX + " " + centerY + ") rotate(" + (item.rotation || 0)
       + ") scale(" + (item.mirror ? -1 : 1) + " 1)" });
-    if (this.layout.depth) shape.append(svg("rect", { x: -NODE_W / 2 + 4, y: -NODE_H / 2 + 5,
-      width: NODE_W, height: NODE_H, rx: 12, fill: "#22333a", opacity: ".17" }));
-    shape.append(svg("rect", { x: -NODE_W / 2, y: -NODE_H / 2, width: NODE_W, height: NODE_H, rx: 12,
-      fill: "var(--card-background-color,#fff)", stroke: "var(--divider-color,#aab3b7)", "stroke-width": 2 }));
-    g.append(shape);
-    const text = svg("text", { x: centerX, y: centerY - 13, "text-anchor": "middle" });
-    const title = svg("text", { x: centerX, y: centerY + 9, "text-anchor": "middle", class: "sub" });
-    const value = svg("text", { x: centerX, y: centerY + 28, "text-anchor": "middle", class: "sub" });
-    text.textContent = symbol;
-    title.textContent = item.label.length > 18 ? item.label.slice(0, 17) + "…" : item.label;
-    value.textContent = item.binding ? this.describe(this.state(item.binding)) : "";
+    const liveField = { boiler: "burner", radiator: "heating", floor: "heating", pump: "pump", tap: "hotWater" }[item.type];
+    renderEquipment(shape, item.type, isOn(this.state(liveField)), depth);
+    const selection = svg("rect", { class: "node-focus", x: item.x - 3, y: item.y - 3,
+      width: NODE_W + 6, height: NODE_H + 6, fill: "transparent", rx: 8 });
+    g.append(selection, shape);
+    const title = svg("text", { x: centerX, y: centerY + 53, "text-anchor": "middle", class: "sub" });
+    title.textContent = item.label.length > 25 ? item.label.slice(0, 24) + "…" : item.label;
+    const value = item.binding ? this.describe(this.state(item.binding)) : "";
+    if (value && value !== "—") {
+      const badgeX = centerX + (item.badgeX || 0);
+      const badgeY = centerY - 51 + (item.badgeY || 0);
+      g.append(this.chip(badgeX, badgeY, value));
+      if (this.edit && !this.tool && this.selected === item.id) {
+        const grip = svg("circle", { cx: badgeX, cy: badgeY - 15, r: 5, fill: "var(--plot-bg)",
+          stroke: "var(--plot-live)", "stroke-width": 2, class: "badge-grip", "aria-label": "Přesun měřené hodnoty" });
+        grip.addEventListener("pointerdown", (event) => this.startDrag(event, item, undefined, { badge: true }));
+        g.append(grip);
+      }
+    }
     const info = svg("title");
     info.textContent = item.label + " · " + hint;
-    g.append(text, title, value, info);
+    g.append(title, info);
     g.addEventListener("pointerdown", (event) => {
       if (this.edit && !this.tool) this.startDrag(event, item);
     });
@@ -385,18 +569,48 @@ export class SchemaView {
         event.preventDefault();
         this.chooseNode(item);
       }
+      const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+      if (this.edit && !this.tool && direction) {
+        event.preventDefault();
+        const step = event.shiftKey ? 1 : this.layout.grid;
+        this.change(() => {
+          item.x = Math.min(WIDTH - NODE_W, Math.max(0, item.x + direction[0] * step));
+          item.y = Math.min(HEIGHT - NODE_H, Math.max(0, item.y + direction[1] * step));
+          this.selected = item.id;
+        });
+        [...this.board.querySelectorAll("[data-node]")].find((node) => node.dataset.node === item.id)?.focus();
+      }
     });
+    if (this.edit && this.tool && item.type !== "label") {
+      for (const [side, name] of Object.entries(PORTS)) {
+        const [x, y] = drawingPort(item, side);
+        const port = svg("circle", { cx: x, cy: y, r: 6, fill: "var(--plot-bg)", stroke: "var(--plot-live)",
+          "stroke-width": 2, class: "port", tabindex: 0, role: "button", "aria-label": item.label + " · " + name });
+        port.addEventListener("click", (event) => {
+          event.stopPropagation();
+          this.chooseNode(item, side);
+        });
+        port.addEventListener("keydown", (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          event.stopPropagation();
+          this.chooseNode(item, side);
+        });
+        g.append(port);
+      }
+    }
     return g;
   }
 
-  chooseNode(item) {
+  chooseNode(item, side) {
     if (this.edit && this.tool) {
       if (!this.tool.source) {
         this.tool.source = item.id;
+        this.tool.out = side || "right";
         this.status.textContent = "Vyber cílový prvek.";
         this.draw();
       } else if (item.id !== this.tool.source && this.layout.pipes.length < 128) {
-        const edge = pipe(this.tool.source, item.id, this.tool.type);
+        const edge = pipe(this.tool.source, item.id, this.tool.type, this.tool.out, side || "left");
         this.tool = null;
         this.status.textContent = "Potrubí přidáno. Připojovací strany a animaci můžeš upravit.";
         this.change((layout) => { layout.pipes.push(edge); this.selected = edge.id; });
@@ -404,6 +618,7 @@ export class SchemaView {
       return;
     }
     this.selected = item.id;
+    this.onInspect?.({ title: item.label, text: TYPES[item.type][3], binding: item.binding || "" });
     this.draw();
     this.renderDetail();
   }
@@ -413,8 +628,10 @@ export class SchemaView {
     const item = this.layout.nodes.find((entry) => entry.id === this.selected);
     if (item) {
       if (!this.edit) {
-        this.detail.append(dom("p", { textContent: item.label + " · " + TYPES[item.type][3] }));
-        if (item.binding) this.detail.append(this.button("Historie hodnoty", () => this.onOpen(item.binding, item.label)));
+        if (!this.viewer) {
+          this.detail.append(dom("p", { textContent: item.label + " · " + TYPES[item.type][3] }));
+          if (item.binding) this.detail.append(this.button("Historie hodnoty", () => this.onOpen(item.binding, item.label)));
+        }
         return;
       }
       this.detail.append(
@@ -478,11 +695,13 @@ export class SchemaView {
       Math.max(0, Math.min(maxY, Math.round(y / step) * step))];
   }
 
-  startDrag(event, item, point) {
+  startDrag(event, item, point, extra = {}) {
     if (event.button !== 0 || this.dragging) return;
     this.dragging = { id: event.pointerId, item, point, origin: this.coordinates(event),
-      initial: point === undefined ? [item.x, item.y] : item.points[point], changed: false };
-    if (point !== undefined) this.board.setPointerCapture(event.pointerId);
+      initial: extra.badge ? [item.badgeX || 0, item.badgeY || 0]
+        : point === undefined ? [item.x, item.y] : item.points[point],
+      changed: false, ...extra };
+    if (point !== undefined || extra.segments || extra.badge) this.board.setPointerCapture(event.pointerId);
   }
 
   drag(event) {
@@ -499,15 +718,29 @@ export class SchemaView {
     }
     const nextX = d.initial[0] + x - d.origin[0];
     const nextY = d.initial[1] + y - d.origin[1];
-    if (d.point === undefined) {
+    if (d.badge) {
+      const step = this.layout.snap ? this.layout.grid : 1;
+      d.item.badgeX = Math.max(-150, Math.min(150, Math.round(nextX / step) * step));
+      d.item.badgeY = Math.max(-150, Math.min(150, Math.round(nextY / step) * step));
+    } else if (d.segments) {
+      const step = this.layout.snap ? this.layout.grid : 1;
+      d.item.points = shiftPipeSection(d.segments, d.index, x - d.origin[0], y - d.origin[1], step);
+    } else if (d.point === undefined) {
       this.selected = d.item.id;
       [d.item.x, d.item.y] = this.boundPoint(nextX, nextY, WIDTH - NODE_W, HEIGHT - NODE_H);
+      if (this.layout.objectSnap !== false) {
+        const { points, guides } = alignNode(nextX, nextY, d.item, this.layout.nodes);
+        if (guides[0] !== null) d.item.x = points[0];
+        if (guides[1] !== null) d.item.y = points[1];
+        this.guides = guides;
+      }
     } else d.item.points[d.point] = this.boundPoint(nextX, nextY);
     this.draw();
   }
 
   endDrag(event, cancel = false) {
     if (event.pointerId !== this.dragging?.id) return;
+    this.guides = null;
     if (this.dragging.changed) {
       if (cancel) this.layout = this.undo.pop();
       else this.onChange(this.layout);

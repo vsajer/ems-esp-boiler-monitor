@@ -46,6 +46,14 @@ class LayoutTests(unittest.TestCase):
         layout["pipes"][0]["points"] = [[333, 700]]
         with self.assertRaises(vol.Invalid):
             validate_layout(layout)
+
+    def test_editor_preferences_and_badge_position_are_stored(self):
+        layout = small_layout()
+        layout["objectSnap"] = False
+        layout["nodes"][0].update(badgeX=20, badgeY=-25)
+        result = validate_layout(layout)
+        self.assertFalse(result["objectSnap"])
+        self.assertEqual((result["nodes"][0]["badgeX"], result["nodes"][0]["badgeY"]), (20, -25))
         layout = small_layout()
         layout.update(lowPressure=1.5, highPressure=1.0)
         with self.assertRaises(vol.Invalid):

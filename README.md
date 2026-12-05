@@ -24,9 +24,12 @@ Panel načítá dostupné hodnoty živě. Kliknutím na číselný nebo stavový
 
 Funkce v této části jsou dostupné ve větvi `main`. Pro jejich ruční instalaci stáhni [ZIP vývojové větve](https://github.com/vsajer/ems-esp-boiler-monitor/archive/refs/heads/main.zip) a postupuj podle návodu níže. Pro vlastní repozitář v Marketplace je zatím k dispozici stabilní verze 1.0.0.
 
-![Editor hydraulického schématu s ukázkovými daty](docs/images/schema-editor.png)
+![Provozní přehled s hydraulickým schématem a ukázkovými daty](docs/images/panel-desktop.png)
 
-- **Schéma → Upravit schéma** otevře editor pro správce. Přidej kotel, radiátor, podlahový okruh, zásobník, čerpadlo, filtr nebo další prvky. Přetahuj je po mřížce, otáčej a zrcadli. U potrubí vyber oba prvky, uprav připojovací strany a přidej tažné ohyby. Podmínka animace a barva potrubí vycházejí z přiřazených hodnot.
+[Mobilní náhled](docs/images/panel-mobile.png) · [Světlé schéma v režimu 2.5D](docs/images/panel-svetly.png) · [Editor a připojování okruhů](docs/images/schema-editor.png)
+
+- **Přehled** spojuje klíčové hodnoty, tok tepla a animované schéma. Vedle jsou vysvětlení provozu a události. Klepnutím na prvek se otevře jeho popis a historie příslušné hodnoty. Vzhled přebírá téma Home Assistantu a jde přepnout. Schéma lze přiblížit a přepnout mezi plochým a plastickým zobrazením.
+- **Schéma → Upravit schéma** otevře editor pro správce. Přidej kotel, radiátor, zásobník nebo jiné prvky. Přesuň je po mřížce nebo je zarovnej pomocí vodicích čar. Po volbě druhu potrubí klikni na výchozí a cílový port. Vybraná trasa nabízí tažné úchyty rovných úseků, ohybů a nastavení barev i animace. U prvků lze přesunout štítek s hodnotou, otáčet je a zrcadlit.
 - **Průvodce** nabídne sestavu s průtokovým ohřevem, samotným vytápěním, zásobníkem nebo podlahovým okruhem. Schéma je orientační přehled pro sledování instalace.
 - **Uložit na server** uloží rozložení v Home Assistantu. Editor umožňuje vrátit změny, obnovit posledních deset předchozích uložených rozložení a přenést nastavení pomocí souboru JSON.
 - **Provoz a údržba** umí vysvětlit aktuální režim, přehrát zaznamenaných 6 hodin až 3 dny, ukázat pozorovanou topnou křivku a hlídat termíny údržby. Simulace má ukázkové scénáře pro zimu, přechodné období, teplou vodu a výpadek brány.
