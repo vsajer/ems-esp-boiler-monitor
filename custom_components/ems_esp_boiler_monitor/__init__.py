@@ -31,6 +31,7 @@ from .layout_store import LayoutStore, RevisionError
 
 _LAYOUT_KEY = f"{DOMAIN}_layout"
 _EVENTS_KEY = f"{DOMAIN}_events"
+_LAYOUT_CHANGED = f"{DOMAIN}_layout_changed"
 
 
 @websocket_api.websocket_command({"type": f"{DOMAIN}/messages"})
@@ -49,14 +50,9 @@ def async_messages(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     connection.send_result(request["id"], messages)
 
 
-@websocket_api.websocket_command({"type": f"{DOMAIN}/layout"})
 @callback
-def async_layout(hass: HomeAssistant, connection: websocket_api.ActiveConnection, request: dict) -> None:
-    """Read the layout and its revision. Backups are visible to admins only."""
-    store = hass.data.get(_LAYOUT_KEY)
-    if store is None:
-        connection.send_error(request["id"], "not_loaded", "Integrace není načtená.")
-        return
+def _layout_for_user(store: LayoutStore, connection: websocket_api.ActiveConnection) -> dict:
+    """Return layout data filtered using the connection's read permissions."""
     data = store.snapshot()
     if not connection.user.is_admin:
         data.pop("backups")
@@ -68,7 +64,39 @@ def async_layout(hass: HomeAssistant, connection: websocket_api.ActiveConnection
                         entity_id, POLICY_READ
                     ):
                         item[key] = ""
-    connection.send_result(request["id"], data)
+    return data
+
+
+@websocket_api.websocket_command({"type": f"{DOMAIN}/layout"})
+@callback
+def async_layout(hass: HomeAssistant, connection: websocket_api.ActiveConnection, request: dict) -> None:
+    """Read the layout and its revision. Backups are visible to admins only."""
+    store = hass.data.get(_LAYOUT_KEY)
+    if store is None:
+        connection.send_error(request["id"], "not_loaded", "Integrace není načtená.")
+        return
+    connection.send_result(request["id"], _layout_for_user(store, connection))
+
+
+@websocket_api.websocket_command({"type": f"{DOMAIN}/layout/subscribe"})
+@callback
+def async_subscribe_layout(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, request: dict
+) -> None:
+    """Send the saved layout and updates to embedded cards."""
+    if _LAYOUT_KEY not in hass.data:
+        connection.send_error(request["id"], "not_loaded", "Integrace není načtená.")
+        return
+
+    @callback
+    def send_update(event=None) -> None:
+        if store := hass.data.get(_LAYOUT_KEY):
+            data = _layout_for_user(store, connection)
+            connection.send_event(request["id"], {"layout": data["layout"], "revision": data["revision"]})
+
+    connection.subscriptions[request["id"]] = hass.bus.async_listen(_LAYOUT_CHANGED, send_update)
+    connection.send_result(request["id"])
+    send_update()
 
 
 @websocket_api.require_admin
@@ -92,6 +120,8 @@ async def async_save_layout(
         connection.send_error(request["id"], "invalid_layout", "Schéma obsahuje neplatné údaje.")
     else:
         connection.send_result(request["id"], data)
+        if data["revision"] != request["revision"]:
+            hass.bus.async_fire(_LAYOUT_CHANGED)
 
 
 @websocket_api.websocket_command({"type": f"{DOMAIN}/readings"})

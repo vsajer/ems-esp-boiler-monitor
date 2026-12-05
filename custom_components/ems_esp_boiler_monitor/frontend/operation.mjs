@@ -48,6 +48,8 @@ export function demoReading(field, scenario, now = Date.now()) {
     supply: [water ? 67 : heating ? 47 + 3 * cycle : 30 + 2 * cycle, "°C"],
     target: [heating ? 50 : 0, "°C"],
     return: [heating ? 36 + cycle : 28, "°C"],
+    boilerTemperature: [water ? 69 : heating ? 50 + 3 * cycle : 34, "°C"],
+    exhaustTemperature: [water ? 57 : heating ? 43 + 4 * cycle : 27, "°C"],
     outdoor: [scenario === "cold" ? -5 : 12, "°C"],
     pressure: [1.46, "bar"], waterTemperature: [water ? 45 : 28, "°C"], waterFlow: [water ? 7.4 : 0, "l/min"],
     modulation: [water ? 62 : heating ? 34 + 8 * cycle : 0, "%"],

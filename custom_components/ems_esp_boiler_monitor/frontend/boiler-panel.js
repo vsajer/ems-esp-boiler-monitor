@@ -11,6 +11,7 @@ const GROUPS = [
   ["Topný okruh", [
     ["supply", "Teplota výstupu", "°C"], ["target", "Požadovaná teplota", "°C"],
     ["return", "Teplota zpátečky", "°C"], ["outdoor", "Venkovní teplota", "°C"],
+    ["boilerTemperature", "Teplota kotle", "°C"], ["exhaustTemperature", "Teplota spalin", "°C"],
     ["pressure", "Tlak topné vody", "bar"],
   ]],
   ["Teplá voda", [
@@ -159,7 +160,7 @@ class EmsEspBoilerPanel extends HTMLElement {
     this._diagram = new SchemaView(this._diagramHost, {
       canEdit: () => this._canEdit(),
       state: (binding) => this._reading(binding),
-      describe: (reading) => this._describe(reading),
+      describe: (reading, binding) => this._describe(reading, binding),
       bindings: () => [...GROUPS.flatMap(([, fields]) => fields.map(([field, label]) => [field, label])),
         ...Object.entries(this._hass?.states || {}).slice(0, 1500).map(([id, state]) =>
           [id, state.attributes?.friendly_name || id])],
@@ -500,9 +501,8 @@ class EmsEspBoilerPanel extends HTMLElement {
       hour: "2-digit", minute: "2-digit",
     });
     if (this._view !== "operation" && !this._diagram.dragging) {
-      const stateKey = JSON.stringify([...this._diagram.layout.nodes.map((item) => item.binding),
-        ...this._diagram.layout.pipes.flatMap((item) => [item.active, item.temperature])]
-        .map((key) => this._reading(key)?.state ?? null));
+      const stateKey = JSON.stringify(Array.from(this._diagram.readingBindings(),
+        (key) => this._reading(key)?.state ?? null));
       if (stateKey !== this._schemaKey) {
         this._schemaKey = stateKey;
         this._diagram.draw();
@@ -638,6 +638,123 @@ class EmsEspBoilerCard extends EmsEspBoilerPanel {
   }
 }
 
+class EmsEspBoilerSchemaCard extends HTMLElement {
+  constructor() {
+    super();
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>${consoleStyles}
+      main.console.card-shell { padding:12px; border-radius:var(--ha-card-border-radius,12px); }
+      .mini-heading { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center;
+        justify-content:space-between; margin-block-end:8px; }
+      a { color:var(--primary-color); font-size:.8rem; }
+      .mini-values { margin:8px 0 0; color:var(--secondary-text-color); font-size:.83rem; }
+      [hidden] { display:none !important; }
+    </style>
+    <ha-card><main class="console card-shell">
+      <div class="mini-heading"><strong>Schéma kotle</strong>
+        <a href="/ems-esp-boiler-monitor">Otevřít přehled</a></div>
+      <div id="mini-diagram" hidden></div>
+      <p class="mini-values" role="status">Načítám schéma…</p>
+    </main></ha-card>`;
+    this._heading = root.querySelector("strong");
+    this._main = root.querySelector("main");
+    this._summary = root.querySelector("p");
+    this._host = root.querySelector("#mini-diagram");
+    this._entities = {};
+    this._diagram = new SchemaView(this._host, {
+      compact: true,
+      canEdit: () => false,
+      state: (binding) => this._reading(binding),
+      describe: (reading) => this._describe(reading),
+    });
+  }
+
+  setConfig(config) {
+    this._heading.textContent = config.title ?? "Schéma kotle";
+    this._heading.hidden = !this._heading.textContent;
+  }
+
+  static getStubConfig() { return {}; }
+  getCardSize() { return 3; }
+  getGridOptions() { return { columns: 6, rows: "auto", min_columns: 3 }; }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._main.dataset.skin = hass.themes?.darkMode ? "dark" : "light";
+    this._connect();
+    this._update();
+  }
+
+  connectedCallback() { this._connect(); }
+
+  disconnectedCallback() { this._disconnect(); }
+
+  _disconnect() {
+    const session = this._session;
+    this._session = null;
+    session?.unsubscribe?.().catch(() => {});
+  }
+
+  _connect() {
+    const hass = this._hass;
+    if (!this.isConnected || !hass?.connection || this._session?.connection === hass.connection) return;
+    this._disconnect();
+    this._entities = {};
+    this._host.hidden = true;
+    this._summary.textContent = "Načítám schéma…";
+    const session = this._session = { connection: hass.connection };
+    const updateLayout = ({ layout }) => {
+      if (this._session !== session) return;
+      this._diagram.init({ layout });
+      this._host.hidden = false;
+      this._stateKey = null;
+      this._update();
+    };
+    hass.connection.subscribeMessage(updateLayout, { type: "ems_esp_boiler_monitor/layout/subscribe" })
+      .then((unsubscribe) => {
+        if (this._session === session) session.unsubscribe = unsubscribe;
+        else return unsubscribe();
+      })
+      .catch(() => {
+        if (this._session === session) this._summary.textContent = "Schéma se nepodařilo načíst.";
+      });
+    hass.callWS({ type: "ems_esp_boiler_monitor/readings" }).then(({ entities }) => {
+      if (this._session !== session) return;
+      this._entities = entities;
+      this._update();
+    }).catch(() => {
+      if (this._session !== session) return;
+      this._entities = {};
+      this._update();
+    });
+  }
+
+  _reading(binding) {
+    const id = binding?.includes(".") ? binding : this._entities[binding];
+    return this._hass?.states?.[id];
+  }
+
+  _describe(reading) {
+    if (!reading) return "—";
+    const unit = reading.attributes?.unit_of_measurement ?? "";
+    const kind = unit || (active(reading.state) !== null ? "bool" : "text");
+    return labelValue(reading.state, kind, reading.attributes);
+  }
+
+  _update() {
+    if (this._host.hidden) return;
+    const key = JSON.stringify(Array.from(this._diagram.readingBindings(),
+      (binding) => this._reading(binding)?.state ?? null));
+    if (key !== this._stateKey) {
+      this._stateKey = key;
+      this._diagram.draw();
+    }
+    const text = [["supply", "Výstup"], ["return", "Zpátečka"], ["modulation", "Hořák"]]
+      .map(([binding, label]) => label + " " + this._describe(this._reading(binding))).join(" · ");
+    if (this._summary.textContent !== text) this._summary.textContent = text;
+  }
+}
+
 if (!customElements.get("ems-esp-boiler-panel")) {
   customElements.define("ems-esp-boiler-panel", EmsEspBoilerPanel);
 }
@@ -647,6 +764,14 @@ if (!customElements.get("ems-esp-boiler-card")) {
     type: "ems-esp-boiler-card",
     name: TITLE,
     description: "Živé hodnoty a historie plynového kotle připojeného přes EMS‑ESP.",
+  });
+}
+if (!customElements.get("ems-esp-boiler-schema-card")) {
+  customElements.define("ems-esp-boiler-schema-card", EmsEspBoilerSchemaCard);
+  (window.customCards ??= []).push({
+    type: "ems-esp-boiler-schema-card",
+    name: "EMS-ESP Schéma kotle",
+    description: "Kompaktní živé hydraulické schéma z editoru.",
   });
 }
 

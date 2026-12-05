@@ -24,7 +24,8 @@ Panel načítá dostupné hodnoty živě. Kliknutím na číselný nebo stavový
 
 - **Přehled** spojuje klíčové hodnoty, tok tepla a animované schéma. Vedle jsou vysvětlení provozu a události. Klepnutím na prvek se otevře jeho popis a historie příslušné hodnoty. Vzhled přebírá téma Home Assistantu a jde přepnout. Schéma lze přiblížit a přepnout mezi plochým a plastickým zobrazením.
 - **Schéma → Upravit schéma** otevře editor pro správce. Přidej kotel, radiátor, zásobník nebo jiné prvky. Přesuň je po mřížce nebo je zarovnej pomocí vodicích čar. Po volbě druhu potrubí klikni na výchozí a cílový port. Vybraná trasa nabízí tažné úchyty rovných úseků, ohybů a nastavení barev i animace. U prvků lze přesunout štítek s hodnotou, otáčet je a zrcadlit.
-- **Průvodce** nabídne sestavu s průtokovým ohřevem, samotným vytápěním, zásobníkem nebo podlahovým okruhem. Schéma je orientační přehled pro sledování instalace.
+- **Průvodce** nabídne sestavu s průtokovým ohřevem, samotným vytápěním, zásobníkem nebo podlahovým okruhem. Sestavy obsahují kouřovod a připojovací hrdla. V sestavě se zásobníkem je zakreslená i topná spirála.
+- Řez kotlem ukazuje hořák, výměník a vnitřní potrubí. Výkon hořáku se zobrazuje jako modulace v procentech. Teplota kotle a spalin se zobrazí podle dostupnosti příslušných entit EMS‑ESP (`boiltemp` a `exhausttemp`). Schéma je orientační přehled pro sledování instalace.
 - **Uložit na server** uloží rozložení v Home Assistantu. Editor umožňuje vrátit změny, obnovit posledních deset předchozích uložených rozložení a přenést nastavení pomocí souboru JSON.
 - **Provoz a údržba** umí vysvětlit aktuální režim, přehrát zaznamenaných 6 hodin až 3 dny, ukázat pozorovanou topnou křivku a hlídat termíny údržby. Simulace má ukázkové scénáře pro zimu, přechodné období, teplou vodu a výpadek brány.
 - **Spotřeba plynu** potřebuje kumulativní entitu plynoměru s historií v Recorderu. Lze porovnat dvě navazující týdenní období. Zaokrouhlené náklady vycházejí ze zadané ceny za jednotku plynoměru.
@@ -56,6 +57,17 @@ type: custom:ems-esp-boiler-card
 ```
 
 Karta přebírá název z nastavení integrace. Volitelně ho lze přepsat položkou `kotel` v konfiguraci karty. Lze také zvolit počáteční pohled pomocí `view: schema` nebo `view: operation`.
+
+### Kompaktní schéma na libovolném dashboardu
+
+V editoru dashboardu přidej kartu **EMS-ESP Schéma kotle** nebo použij ruční YAML konfiguraci:
+
+```yaml
+type: custom:ems-esp-boiler-schema-card
+title: Schéma kotle
+```
+
+Kartu můžeš přidat do více pohledů nebo dashboardů. Ukazuje uložené schéma a živé hodnoty výstupu, zpátečky a modulace hořáku. Změny uložené ze stránky **Schéma** se promítnou do zobrazených karet. Položka `title` je volitelná a prázdný řetězec titulek skryje.
 
 ## Ověření při vývoji
 

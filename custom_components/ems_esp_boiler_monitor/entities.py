@@ -31,6 +31,8 @@ MEASUREMENTS = {
     "supply": ("curflowtemp",),
     "target": ("selflowtemp",),
     "return": ("rettemp",),
+    "boilerTemperature": ("boiltemp",),
+    "exhaustTemperature": ("exhausttemp",),
     "outdoor": ("outdoortemp",),
     "pressure": ("syspress",),
     "hotWater": ("tapwateractive",),

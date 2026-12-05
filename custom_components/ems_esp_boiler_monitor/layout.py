@@ -10,10 +10,10 @@ import voluptuous as vol
 
 NODE_TYPES = {
     "boiler", "radiator", "floor", "tank", "pump", "mixer", "tap", "cold",
-    "filter", "expansion", "junction", "meter", "label",
+    "filter", "expansion", "junction", "meter", "label", "chimney",
 }
-PIPE_TYPES = {"supply", "return", "hot", "cold", "gas"}
-PORTS = {"top", "right", "bottom", "left", "bottomLeft", "bottomRight"}
+PIPE_TYPES = {"supply", "return", "hot", "cold", "gas", "flue"}
+PORTS = {"top", "right", "bottom", "left", "bottomLeft", "bottomRight", "gas", "flue"}
 IDENTIFIER = vol.Match(r"^[a-zA-Z0-9_-]{1,48}$")
 BINDING = re.compile(r"(?:[a-z][a-z0-9_]*\.[a-z0-9_]+|[a-zA-Z][a-zA-Z0-9]{0,40})\Z")
 SCHEMA_VERSION = 1

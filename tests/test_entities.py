@@ -41,6 +41,16 @@ class DiscoveryTests(unittest.TestCase):
             "waterTemperature": "sensor.legacy_temperature",
         })
 
+    def test_optional_boiler_and_exhaust_temperatures(self):
+        readings = [
+            reading("boiler_boiltemp", "sensor.kotel_teplota"),
+            reading("boiler_exhausttemp", "sensor.spaliny"),
+        ]
+        self.assertEqual(find_boiler_entities(readings, "ems-esp"), {
+            "boilerTemperature": "sensor.kotel_teplota",
+            "exhaustTemperature": "sensor.spaliny",
+        })
+
     def test_several_gateways_are_never_combined(self):
         readings = [
             reading("dum_kotel_boiler_burngas", "binary_sensor.burner"),

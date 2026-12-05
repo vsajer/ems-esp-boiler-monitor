@@ -1,10 +1,10 @@
-import { renderEquipment } from "./schematic-art.mjs";
+import { EQUIPMENT_PORTS, LEGACY_PORT_OFFSETS, renderEquipment } from "./schematic-art.mjs";
 
 export const TYPES = {
-  boiler: ["Kotel", "♨", "supply", "Ohřívá vodu pro vytápění a podle instalace i pro odběr teplé vody."],
+  boiler: ["Plynový kotel", "♨", "supply", "Schematický řez s hořákem, výměníkem a vnitřními rozvody. Výkon je modulace hořáku v procentech."],
   radiator: ["Radiátor", "▥", "return", "Předává teplo z topné vody do místnosti."],
   floor: ["Podlahové topení", "≋", "return", "Topný okruh předává teplo velkou plochou podlahy."],
-  tank: ["Zásobník TUV", "▯", "waterTemperature", "Ukládá teplou vodu pro pozdější odběr."],
+  tank: ["Zásobník TUV", "▯", "waterTemperature", "Topná voda proudí spirálou a předává teplo vodě v zásobníku."],
   pump: ["Čerpadlo", "◉", "pump", "Zajišťuje oběh v připojeném okruhu."],
   mixer: ["Směšovací ventil", "⋈", "", "Míchá vodu z výstupu a zpátečky."],
   tap: ["Odběr teplé vody", "◈", "waterFlow", "Průtok vyjadřuje odběr vody, pokud ho měří kotel."],
@@ -14,6 +14,7 @@ export const TYPES = {
   junction: ["Rozbočení", "┬", "", "Spojuje nebo rozděluje trasy potrubí."],
   meter: ["Měřená hodnota", "≡", "", "Zobrazuje hodnotu přiřazené entity."],
   label: ["Popisek", "T", "", "Označuje část schématu."],
+  chimney: ["Kouřovod", "↑", "exhaustTemperature", "Odvádí spaliny z kotle. Animace odpovídá stavu hořáku a teplota se zobrazuje, pokud ji EMS-ESP poskytuje."],
 };
 const PIPE = {
   supply: ["Výstup topení", "#f38a44", "pump", "supply"],
@@ -21,13 +22,20 @@ const PIPE = {
   hot: ["Teplá voda", "#cb7a68", "hotWater", "waterTemperature"],
   cold: ["Studená voda", "#597fa3", "hotWater", ""],
   gas: ["Plyn", "#d9b056", "burner", ""],
+  flue: ["Odvod spalin", "#9aaab7", "burner", ""],
 };
 const PORTS = { top: "Nahoře", right: "Vpravo", bottom: "Dole", left: "Vlevo",
-  bottomLeft: "Dole vlevo", bottomRight: "Dole vpravo" };
+  bottomLeft: "Dole vlevo", bottomRight: "Dole vpravo", gas: "Přívod plynu", flue: "Odvod spalin" };
 const WIDTH = 1000;
 const HEIGHT = 600;
 const NODE_W = 126;
 const NODE_H = 76;
+const LIVE_FIELD = { boiler: "burner", chimney: "burner", radiator: "heating", floor: "heating",
+  pump: "pump", tap: "hotWater" };
+const BOILER_DETAILS = [
+  ["return", "Zpátečka", -6, PIPE.return[1]], ["boilerTemperature", "Kotel", 18, PIPE.supply[1]],
+  ["modulation", "Hořák", 42, PIPE.gas[1]],
+];
 const COPY = (obj) => JSON.parse(JSON.stringify(obj));
 const uid = () => Math.random().toString(36).slice(2, 12);
 const proper = (collection, name) => Object.hasOwn(collection, name);
@@ -36,18 +44,27 @@ function node(id, type, x, y) {
   return { id, type, x, y, label: TYPES[type][0], binding: TYPES[type][2], rotation: 0, mirror: false };
 }
 
-function pipe(from, to, type, out = "right", input = "left") {
-  return { id: uid(), from, to, type, out, in: input, active: PIPE[type][2], temperature: PIPE[type][3], points: [] };
+function pipe(from, to, type, out = "right", input = "left", points = []) {
+  return { id: uid(), from, to, type, out, in: input, active: PIPE[type][2], temperature: PIPE[type][3], points };
+}
+
+function portChoices(item, existing) {
+  const choices = Object.fromEntries(Object.entries(EQUIPMENT_PORTS[item.type] || {})
+    .map(([side, spec]) => [side, spec[4]]));
+  if (existing && !proper(choices, existing)) choices[existing] = PORTS[existing];
+  return choices;
 }
 
 export function layoutPreset(mode = "flow") {
   const layout = { version: 1, nodes: [], pipes: [], grid: 20, snap: true, objectSnap: true,
     gridVisible: true, depth: false, building: false, tasks: [], gasMeter: "", gasPrice: 0, room: "",
     lowPressure: 0, highPressure: 0 };
-  layout.nodes = [node("boiler", "boiler", 160, 290), node("pump", "pump", 420, 120),
-    node("filter", "filter", 420, 290), node("heat", mode === "floor" ? "floor" : "radiator", 720, 185)];
-  layout.pipes = [pipe("boiler", "pump", "supply", "top"), pipe("pump", "heat", "supply"),
-    pipe("heat", "filter", "return", "bottom", "right"), pipe("filter", "boiler", "return", "left", "right")];
+  layout.nodes = [node("boiler", "boiler", 160, 290), node("flue", "chimney", 116, 77),
+    node("pump", "pump", 420, 120), node("filter", "filter", 420, 290),
+    node("heat", mode === "floor" ? "floor" : "radiator", 720, 185)];
+  layout.pipes = [pipe("boiler", "pump", "supply", "top", "left", [[194, 158]]),
+    pipe("pump", "heat", "supply"), pipe("heat", "filter", "return", "bottom", "right", [[783, 328]]),
+    pipe("filter", "boiler", "return", "left", "right"), pipe("boiler", "flue", "flue", "flue", "bottom")];
   if (mode === "floor") {
     layout.nodes.push(node("mixer", "mixer", 585, 120));
     layout.pipes.splice(1, 1, pipe("pump", "mixer", "supply"), pipe("mixer", "heat", "supply"));
@@ -55,13 +72,13 @@ export function layoutPreset(mode = "flow") {
   if (mode === "flow" || mode === "tank") {
     layout.nodes.push(node("cold", "cold", 160, 465), node("water", "tap", 720, 435));
     if (mode === "flow") {
-      layout.pipes.push(pipe("cold", "boiler", "cold", "top", "bottomLeft"),
-        pipe("boiler", "water", "hot", "bottomRight"));
+      layout.pipes.push(pipe("cold", "boiler", "cold", "top", "bottomLeft", [[223, 420], [194, 420]]),
+        pipe("boiler", "water", "hot", "bottomRight", "left", [[250, 469]]));
     } else {
       layout.nodes.push(node("tank", "tank", 420, 430));
-      layout.pipes.push(pipe("boiler", "tank", "supply", "bottomLeft", "top"),
-        pipe("tank", "boiler", "return", "left", "bottomRight"),
-        pipe("cold", "tank", "cold", "right", "bottomLeft"),
+      layout.pipes.push(pipe("boiler", "tank", "supply", "bottomLeft", "top", [[194, 395], [463, 395]]),
+        pipe("tank", "boiler", "return", "left", "bottomRight", [[370, 477], [370, 415], [250, 415]]),
+        pipe("cold", "tank", "cold", "right", "bottomLeft", [[324, 503], [324, 556], [465, 556]]),
         pipe("tank", "water", "hot"));
     }
   }
@@ -105,9 +122,7 @@ export function shiftPipeSection(segments, index, dx, dy, step) {
 }
 
 export function drawingPort(item, side) {
-  const offset = { top: [0, -NODE_H / 2], right: [NODE_W / 2, 0],
-    bottom: [0, NODE_H / 2], left: [-NODE_W / 2, 0],
-    bottomLeft: [-NODE_W / 4, NODE_H / 2], bottomRight: [NODE_W / 4, NODE_H / 2] }[side];
+  const offset = EQUIPMENT_PORTS[item.type]?.[side] || LEGACY_PORT_OFFSETS[side];
   let [x, y] = offset;
   if (item.mirror) x = -x;
   for (let steps = (item.rotation || 0) / 90; steps > 0; steps--) [x, y] = [-y, x];
@@ -181,6 +196,8 @@ const STYLES = '.schema-tools,.schema-fields{display:flex;flex-wrap:wrap;gap:8px
   + '.schema-drawing text{fill:currentColor;font:650 15px system-ui;pointer-events:none}'
   + '.schema-drawing .sub{font:650 13px system-ui;paint-order:stroke;stroke:var(--plot-bg);stroke-width:4px;stroke-linejoin:round}'
   + '.schema-drawing .chip-text{font:700 12px system-ui;letter-spacing:.03em}'
+  + '.schema-drawing.compact .chip,.schema-drawing.compact .sub{display:none}'
+  + '.schema-drawing.compact .node{cursor:default}'
   + '.schema-drawing .room-title{font:700 11px system-ui;letter-spacing:.16em;opacity:.65}'
   + '.schema-drawing .node{cursor:pointer;outline:none}'
   + '.schema-drawing .node:focus .node-focus,.schema-drawing .selected .node-focus{stroke:var(--primary-color,#136c72);stroke-width:2;stroke-dasharray:4 4}'
@@ -194,6 +211,7 @@ const STYLES = '.schema-tools,.schema-fields{display:flex;flex-wrap:wrap;gap:8px
   + '.device-flame,.equipment:not(.live) .device-led,.equipment:not(.live) .tap-droplet{opacity:.25}'
   + '.live .device-flame{opacity:1;animation:device-pulse 1.8s ease-in-out infinite}'
   + '.live .device-rotor{animation:device-spin 2.4s linear infinite}'
+  + '.flue-plume{opacity:.12}.live .flue-plume{opacity:.8;animation:device-pulse 2.5s ease-in-out infinite}'
   + '.live .radiator-fin{fill:var(--plot-warm)}.equipment.depth{filter:drop-shadow(5px 7px 4px #0005)}'
   + '.schema-stage-tools{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0;justify-content:end}'
   + '.schema-stage-tools .control{font-size:.78rem;padding:5px 8px;min-height:32px}'
@@ -201,7 +219,7 @@ const STYLES = '.schema-tools,.schema-fields{display:flex;flex-wrap:wrap;gap:8px
   + '@keyframes device-pulse{50%{opacity:.6}}@media(prefers-reduced-motion:reduce){.schema-drawing *{animation:none!important}}';
 
 export class SchemaView {
-  constructor(host, { canEdit, state, describe, bindings, onOpen, onInspect, onChange, onSave }) {
+  constructor(host, { canEdit, state, describe, bindings, onOpen, onInspect, onChange, onSave, compact = false }) {
     this.host = host;
     this.canEdit = canEdit;
     this.state = state;
@@ -211,6 +229,7 @@ export class SchemaView {
     this.onInspect = onInspect;
     this.onChange = onChange;
     this.onSave = onSave;
+    this.compact = compact;
     this.layout = layoutPreset();
     this.undo = [];
     this.redo = [];
@@ -251,7 +270,13 @@ export class SchemaView {
       this.button("Přizpůsobit", () => this.setZoom(1)));
     this.stage.append(this.scroll, stageTools, this.detail);
     this.host.append(styles, this.tools, this.status, this.stage);
-    this.render();
+    if (compact) {
+      stageTools.hidden = true;
+      this.detail.hidden = true;
+      this.setViewer(true);
+    } else {
+      this.render();
+    }
   }
 
   setViewer(viewer) {
@@ -375,7 +400,7 @@ export class SchemaView {
       this.select("Přidat potrubí", { "": "Vyber potrubí…",
         ...Object.fromEntries(Object.entries(PIPE).map(([key, spec]) => [key, spec[0]])) }, this.tool?.type || "", (type) => {
         this.tool = type ? { type, source: null } : null;
-        this.status.textContent = type ? "Klikni na výchozí a cílový port. Lze také vybrat celé prvky." : "";
+        this.status.textContent = type ? "Klikni na tečku výchozího a cílového hrdla." : "";
         this.draw();
       }),
       this.select("Průvodce", { "": "Vyber sestavu…", flow: "Kombi kotel s průtokovým ohřevem",
@@ -416,11 +441,11 @@ export class SchemaView {
   }
 
   draw() {
-    this.board.setAttribute("class", "schema-drawing" + (this.edit ? " editing" : ""));
+    this.board.setAttribute("class", "schema-drawing" + (this.compact ? " compact" : this.edit ? " editing" : ""));
     const depth = this.appearance ?? this.layout.depth;
     this.styleButton.setAttribute("aria-pressed", String(depth));
     const layers = [svg("rect", { width: WIDTH, height: HEIGHT, fill: "var(--plot-bg)" })];
-    if (this.layout.building || this.viewer) {
+    if (this.layout.building || (this.viewer && !this.compact)) {
       layers.push(svg("rect", { x: 30, y: 30, width: 940, height: 510, rx: 12, fill: "var(--plot-room)",
         stroke: "var(--plot-outline)", "stroke-width": 1.5 }),
       svg("path", { d: "M 30 410 H 970 M 629 30 V 410 M 30 540 H 970",
@@ -442,6 +467,7 @@ export class SchemaView {
       layers.push(svg("path", { d: lines.join(" "), stroke: "currentColor", opacity: depth ? ".06" : ".12" }));
     }
     const nodes = new Map(this.layout.nodes.map((item) => [item.id, item]));
+    const connected = new Map(this.layout.nodes.map((item) => [item.id, new Map()]));
     for (const edge of this.layout.pipes) {
       const source = nodes.get(edge.from);
       const target = nodes.get(edge.to);
@@ -449,6 +475,8 @@ export class SchemaView {
       const points = [drawingPort(source, edge.out), ...edge.points, drawingPort(target, edge.in)];
       const measurement = this.state(edge.temperature);
       const color = heatColor(measurement, edge.type, PIPE[edge.type][1]);
+      connected.get(source.id).set(edge.out, color);
+      connected.get(target.id).set(edge.in, color);
       const path = pathFor(points);
       const g = svg("g", { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" });
       const live = isOn(this.state(edge.active));
@@ -508,7 +536,7 @@ export class SchemaView {
       }
       layers.push(g);
     }
-    for (const item of this.layout.nodes) layers.push(this.drawNode(item, depth));
+    for (const item of this.layout.nodes) layers.push(this.drawNode(item, depth, connected.get(item.id)));
     if (this.edit && this.guides) {
       const [x, y] = this.guides;
       if (x !== null) layers.push(svg("path", { d: "M " + x + " 0 V 600", stroke: "var(--plot-live)",
@@ -519,9 +547,17 @@ export class SchemaView {
     this.board.replaceChildren(...layers);
   }
 
+  readingBindings() {
+    return new Set([
+      ...this.layout.nodes.flatMap((item) => [item.binding, LIVE_FIELD[item.type],
+        ...(item.type === "boiler" ? BOILER_DETAILS.map(([binding]) => binding) : [])]),
+      ...this.layout.pipes.flatMap((item) => [item.active, item.temperature]),
+    ]);
+  }
+
   chip(x, y, value, color = "var(--plot-outline)") {
     const width = Math.max(49, value.length * 7.2 + 17);
-    const group = svg("g", { "pointer-events": "none" });
+    const group = svg("g", { class: "chip", "pointer-events": "none" });
     group.append(svg("rect", { x: x - width / 2, y: y - 10, width, height: 20, rx: 9,
       fill: "var(--plot-cavity)", stroke: color, "stroke-width": 1 }));
     const text = svg("text", { x, y: y + 4, "text-anchor": "middle", class: "chip-text" });
@@ -530,31 +566,43 @@ export class SchemaView {
     return group;
   }
 
-  drawNode(item, depth) {
+  drawNode(item, depth, connected) {
     const [, , , hint] = TYPES[item.type];
     const g = svg("g", { class: "node" + (item.id === this.selected || item.id === this.tool?.source ? " selected" : ""),
-      tabindex: 0, role: "button", "aria-label": item.label, "data-node": item.id });
+      ...(this.compact ? { role: "img" } : { tabindex: 0, role: "button" }),
+      "aria-label": item.label, "data-node": item.id });
     const centerX = item.x + NODE_W / 2;
     const centerY = item.y + NODE_H / 2;
     const shape = svg("g", { transform: "translate(" + centerX + " " + centerY + ") rotate(" + (item.rotation || 0)
       + ") scale(" + (item.mirror ? -1 : 1) + " 1)" });
-    const liveField = { boiler: "burner", radiator: "heating", floor: "heating", pump: "pump", tap: "hotWater" }[item.type];
-    renderEquipment(shape, item.type, isOn(this.state(liveField)), depth);
+    renderEquipment(shape, item.type, isOn(this.state(LIVE_FIELD[item.type])), depth, connected);
     const selection = svg("rect", { class: "node-focus", x: item.x - 3, y: item.y - 3,
       width: NODE_W + 6, height: NODE_H + 6, fill: "transparent", rx: 8 });
     g.append(selection, shape);
-    const title = svg("text", { x: centerX, y: centerY + 53, "text-anchor": "middle", class: "sub" });
+    const isBoiler = item.type === "boiler";
+    const isChimney = item.type === "chimney";
+    const isTank = item.type === "tank";
+    const boilerBadgeX = centerX + (centerX >= 175 ? -114 : 114);
+    const title = svg("text", { x: isBoiler ? boilerBadgeX : centerX + (isChimney ? 31 : 0),
+      y: centerY + (isChimney ? -26 : isBoiler || isTank ? 74 : 53),
+      "text-anchor": isChimney ? "start" : "middle", class: "sub" });
     title.textContent = item.label.length > 25 ? item.label.slice(0, 24) + "…" : item.label;
-    const value = item.binding ? this.describe(this.state(item.binding)) : "";
-    if (value && value !== "—") {
-      const badgeX = centerX + (item.badgeX || 0);
-      const badgeY = centerY - 51 + (item.badgeY || 0);
-      g.append(this.chip(badgeX, badgeY, value));
+    const value = item.binding ? this.describe(this.state(item.binding), item.binding) : "—";
+    if (value !== "—" || isChimney) {
+      const badgeX = (isBoiler ? boilerBadgeX : centerX + (isChimney ? 83 : isTank ? 62 : 0)) + (item.badgeX || 0);
+      const badgeY = centerY + (isBoiler ? -30 : isChimney ? 0 : isTank ? -67 : -51) + (item.badgeY || 0);
+      const text = isChimney ? "Spaliny " + value : isBoiler && item.binding === "supply" ? "Výstup " + value : value;
+      g.append(this.chip(badgeX, badgeY, text));
       if (this.edit && !this.tool && this.selected === item.id) {
         const grip = svg("circle", { cx: badgeX, cy: badgeY - 15, r: 5, fill: "var(--plot-bg)",
           stroke: "var(--plot-live)", "stroke-width": 2, class: "badge-grip", "aria-label": "Přesun měřené hodnoty" });
         grip.addEventListener("pointerdown", (event) => this.startDrag(event, item, undefined, { badge: true }));
         g.append(grip);
+      }
+    }
+    if (isBoiler) {
+      for (const [binding, label, y, color] of BOILER_DETAILS) {
+        g.append(this.chip(boilerBadgeX, centerY + y, label + " " + this.describe(this.state(binding), binding), color));
       }
     }
     const info = svg("title");
@@ -563,7 +611,7 @@ export class SchemaView {
     g.addEventListener("pointerdown", (event) => {
       if (this.edit && !this.tool) this.startDrag(event, item);
     });
-    g.addEventListener("click", () => this.chooseNode(item));
+    if (!this.compact) g.addEventListener("click", () => this.chooseNode(item));
     g.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
@@ -581,10 +629,18 @@ export class SchemaView {
         [...this.board.querySelectorAll("[data-node]")].find((node) => node.dataset.node === item.id)?.focus();
       }
     });
-    if (this.edit && this.tool && item.type !== "label") {
-      for (const [side, name] of Object.entries(PORTS)) {
+    if (item.type !== "label") {
+      const ports = portChoices(item);
+      for (const side of connected.keys()) ports[side] ??= PORTS[side];
+      for (const [side, name] of Object.entries(ports)) {
         const [x, y] = drawingPort(item, side);
-        const port = svg("circle", { cx: x, cy: y, r: 6, fill: "var(--plot-bg)", stroke: "var(--plot-live)",
+        const color = connected.get(side) || EQUIPMENT_PORTS[item.type]?.[side]?.[5] || "var(--plot-muted)";
+        if (!this.edit || !this.tool) {
+          g.append(svg("circle", { cx: x, cy: y, r: 3.5, fill: connected.has(side) ? color : "var(--plot-bg)",
+            stroke: color, "stroke-width": 1.4, "pointer-events": "none" }));
+          continue;
+        }
+        const port = svg("circle", { cx: x, cy: y, r: 6, fill: "var(--plot-bg)", stroke: color,
           "stroke-width": 2, class: "port", tabindex: 0, role: "button", "aria-label": item.label + " · " + name });
         port.addEventListener("click", (event) => {
           event.stopPropagation();
@@ -604,13 +660,14 @@ export class SchemaView {
 
   chooseNode(item, side) {
     if (this.edit && this.tool) {
+      if (!side) return;
       if (!this.tool.source) {
         this.tool.source = item.id;
-        this.tool.out = side || "right";
-        this.status.textContent = "Vyber cílový prvek.";
+        this.tool.out = side;
+        this.status.textContent = "Vyber cílové hrdlo.";
         this.draw();
       } else if (item.id !== this.tool.source && this.layout.pipes.length < 128) {
-        const edge = pipe(this.tool.source, item.id, this.tool.type, this.tool.out, side || "left");
+        const edge = pipe(this.tool.source, item.id, this.tool.type, this.tool.out, side);
         this.tool = null;
         this.status.textContent = "Potrubí přidáno. Připojovací strany a animaci můžeš upravit.";
         this.change((layout) => { layout.pipes.push(edge); this.selected = edge.id; });
@@ -649,9 +706,11 @@ export class SchemaView {
     }
     const edge = this.layout.pipes.find((entry) => entry.id === this.selected);
     if (edge && this.edit) {
+      const source = this.layout.nodes.find((entry) => entry.id === edge.from);
+      const target = this.layout.nodes.find((entry) => entry.id === edge.to);
       this.detail.append(
-        this.select("Strana zdroje", PORTS, edge.out, (value) => this.change(() => { edge.out = value; })),
-        this.select("Strana cíle", PORTS, edge.in, (value) => this.change(() => { edge.in = value; })),
+        this.select("Hrdlo zdroje", portChoices(source, edge.out), edge.out, (value) => this.change(() => { edge.out = value; })),
+        this.select("Hrdlo cíle", portChoices(target, edge.in), edge.in, (value) => this.change(() => { edge.in = value; })),
         this.bindingInput("Podmínka animace", edge.active, (value) => this.change(() => { edge.active = value; })),
         this.bindingInput("Teplota pro barvu", edge.temperature, (value) => this.change(() => { edge.temperature = value; })),
         this.button("Přidat ohyb", () => this.change((layout) => {
