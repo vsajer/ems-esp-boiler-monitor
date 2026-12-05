@@ -1,5 +1,7 @@
 {
   "name": "EMS-ESP Přehled kotle",
   "homeassistant": "2025.1.0",
-  "render_readme": true
+  "render_readme": true,
+  "zip_release": true,
+  "filename": "ems_esp_boiler_monitor.zip"
 }
